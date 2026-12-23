@@ -40,6 +40,11 @@ jobs:
           BLOOD_SHARED=1 scripts/test-kmp.sh
           scripts/test-agp8.sh
           scripts/test-desktop-link.sh
+      - name: Run the multiplatform sample with the pinned NDK's Wasm toolchain
+        run: |
+          export BLOOD_PLUGIN_REPO="$RUNNER_TEMP/blood-plugin/repository"
+          export BLOOD_WASM_LD="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld"
+          "$BLOOD_WASM_LD" --version
           scripts/test-multiplatform.sh
       - uses: actions/upload-artifact@v4
         if: always()

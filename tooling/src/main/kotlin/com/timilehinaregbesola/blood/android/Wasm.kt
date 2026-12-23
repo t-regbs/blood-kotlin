@@ -28,6 +28,9 @@ internal fun findWasmLinker(sdk: File?, path: String, override: String?): File? 
     return candidates.firstOrNull { it.usable() }
 }
 
+internal fun wasmClang(linker: File): File? =
+    linker.resolveSibling("clang").takeIf { it.isFile && it.canExecute() }
+
 // Kotlin/Native bundles the multi-driver LLD. Its executable name selects the Wasm driver.
 internal fun wasmLinkerExecutable(linker: File, work: File): File {
     if (linker.name != "lld") return linker

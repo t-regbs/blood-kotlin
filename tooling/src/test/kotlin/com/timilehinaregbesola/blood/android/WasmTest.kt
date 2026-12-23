@@ -3,6 +3,7 @@ package com.timilehinaregbesola.blood.android
 import org.gradle.api.GradleException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,6 +28,18 @@ class WasmTest {
             assertTrue(Files.isSameFile(alias.toPath(), custom.toPath()))
         }
         assertEquals(onPath, wasmLinkerExecutable(onPath, work))
+    }
+
+    @Test fun usesExecutableClangBesideTheOriginalLinkerBeforeAliasingLld() {
+        val bin = temp.newFolder("llvm", "bin")
+        val lld = bin.resolve("lld")
+        val clang = bin.resolve("clang")
+        assertNull(wasmClang(lld))
+        clang.createNewFile()
+        assertNull(wasmClang(lld))
+        check(clang.setExecutable(true))
+        assertEquals(clang, wasmClang(lld))
+        assertEquals(clang, wasmClang(bin.resolve("wasm-ld")))
     }
 
     @Test fun embeddedBindingsKeepTheExportNameAndUseKotlinTypes() {

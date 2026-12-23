@@ -50,7 +50,7 @@ An independent AGP 9.4.1 app used a fresh Gradle user home with read-only access
 - The first online Android build downloaded the 116 MiB Blood 0.0.19 release, verified SHA-256, and installed the compiler and standard library under the test Gradle user home. The API 28 ARM64 emulator displayed 5.
 - Changing only the Blood expression to `a + b + 1` and rebuilding with `--offline` produced 6 on the emulator. A repeat build reused the configuration cache. The source directory still contained only `probe.blood`.
 - A separate JVM-only KMP project used the unpacked ZIP with no Android plugin or SDK configured. With the compiler outside PATH under `BLOOD_HOME` and no managed Blood cache, the offline build selected the installed 0.0.19 compiler and returned 42. Editing only the Blood expression changed the result to 43. Neither build created a Blood download directory.
-- All 28 plugin tests passed, including strict parsing of native and Wasm headers, the consumer edit cycle, switching to a full package, compiler discovery, parallel provisioning, offline reuse, checksum and version rejection and recovery from interrupted extraction. The NDK was present on this Mac. Tests used a simulated SDK for missing NDK and license handling.
+- All 29 plugin tests passed, including strict parsing of native and Wasm headers, the consumer edit cycle, switching to a full package, compiler discovery, parallel provisioning, offline reuse, checksum and version rejection and recovery from interrupted extraction. The NDK was present on this Mac. Tests used a simulated SDK for missing NDK and license handling.
 - A compiler wrapper recorded one version probe across five compilations in a shared module. In a standalone JVM consumer, changing the installed version to 0.0.18 failed the next offline build, even with the configuration cache enabled. Renaming the generated Kotlin namespace left only the new JNI library in the JAR.
 
 ## Shared KMP sample
@@ -74,5 +74,5 @@ Run `BLOOD_USE_MAVEN_LOCAL=1 ./scripts/test-multiplatform.sh` to repeat the buil
 - Repeat the Blood-only edit and signature change in Android Studio on the Pixel from a separate app using the versioned plugin. Capture the edit, build failure and recovery for the demo.
 - Sign off touch, tilt and shake by hand, including rotation. Automated tests covered input commands and the emulator controls.
 - Complete three contiguous benchmark windows and the full ten-minute stability run on an uninterrupted phone. Use `python3 scripts/measure-frames.py "$SERIAL" --soak` with the minified build installed. Tap Exit in the app to leave benchmark mode early.
-- Run on a 16 KB page-size device and run the hosted CI workflow.
+- Run on a 16 KB page-size device and verify the hosted CI result for the release commit.
 - Verify the publishing namespace, confirm repository and license metadata, and sign the [Central release bundle](central.md) with the owner's key. No public publication has taken place.

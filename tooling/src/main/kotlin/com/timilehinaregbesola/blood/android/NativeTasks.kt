@@ -123,9 +123,17 @@ abstract class CompileBloodHost : BloodCompilation() {
 @DisableCachingByDefault(because = "The Wasm linker and compiler store are local")
 abstract class CompileBloodWasm : BloodCompilation() {
     @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val linker: RegularFileProperty
+    @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE)
+    val clang: File? get() = wasmClang(linker.get().asFile)
+
     @TaskAction fun build() {
         val tool = wasmLinkerExecutable(linker.get().asFile, temporaryDir)
-        compile("wasm32-unknown-unknown", "cdylib", false, mapOf("BLOOD_WASM_LD" to tool.absolutePath))
+        val environment = buildMap {
+            put("BLOOD_WASM_LD", tool.absolutePath)
+            // A different host Clang can emit LLVM bitcode this linker cannot read.
+            clang?.let { put("BLOOD_CC", it.absolutePath) }
+        }
+        compile("wasm32-unknown-unknown", "cdylib", false, environment)
     }
 }
 
