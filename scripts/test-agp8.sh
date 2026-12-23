@@ -97,6 +97,7 @@ plugins {
 kotlin { jvmToolchain(17) }
 android {
     namespace = "example.legacy"
+    ndkVersion = "29.0.14206865"
     compileSdk = 36
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

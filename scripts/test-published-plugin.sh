@@ -65,6 +65,7 @@ plugins {
 
 android {
     namespace = "com.timilehinaregbesola.blood.probe"
+    ndkVersion = "29.0.14206865"
     compileSdk = 37
     defaultConfig {
         minSdk = 28

@@ -55,7 +55,7 @@ private object AndroidTargets {
 
     fun kmpLibrary(project: Project, module: BloodModule) {
         val components = project.extensions.getByType(KotlinMultiplatformAndroidComponentsExtension::class.java)
-        configureAndroid(project, module, components, multiplatformLibrary = true)
+        configureAndroid(project, module, components)
     }
 
     // CommonExtension keeps the same JVM method descriptors across AGP 8 and 9.
@@ -74,9 +74,8 @@ private object AndroidTargets {
         project: Project,
         module: BloodModule,
         components: AndroidComponentsExtension<*, *, *>,
-        multiplatformLibrary: Boolean = false,
     ) = with(project) {
-        val ndk = androidNdk(project, components, multiplatformLibrary)
+        val ndk by lazy { androidNdk(project, components) }
         // AGP 8 accepts consumer rules on the module DSL only. All variants share one Blood package.
         val agp8 = components.pluginVersion.major < 9
         val legacyLibrary = agp8 && components !is ApplicationAndroidComponentsExtension

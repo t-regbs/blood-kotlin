@@ -6,6 +6,7 @@ plugins {
 
 android {
     namespace = "com.timilehinaregbesola.blood.miniflux"
+    ndkVersion = "29.0.14206865"
     compileSdk = 37
     compileSdkMinor = 1
     defaultConfig {

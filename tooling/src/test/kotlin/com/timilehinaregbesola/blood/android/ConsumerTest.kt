@@ -49,6 +49,7 @@ class ConsumerTest {
             apply plugin: 'com.timilehinaregbesola.blood.android'
             android {
                 namespace = 'com.timilehinaregbesola.blood.consumer'
+                ndkVersion = '29.0.14206865'
                 compileSdk = 37
                 defaultConfig {
                     minSdk = 28

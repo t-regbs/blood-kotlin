@@ -17,35 +17,20 @@ import java.io.File
 import java.util.Properties
 import javax.inject.Inject
 
-private const val DEFAULT_NDK = "29.0.14206865"
+private const val KMP_NDK = "29.0.14206865"
 
 internal fun androidNdk(
     project: Project,
     components: AndroidComponentsExtension<*, *, *>,
-    multiplatformLibrary: Boolean,
 ): Provider<Directory> = with(project) {
     val sdk = components.sdkComponents.sdkDirectory
-    val ndk = objects.directoryProperty()
-    val initialVersion = if (multiplatformLibrary) null else
-        extensions.getByType(CommonExtension::class.java).ndkVersion
-    val version = objects.property(String::class.java)
-    components.finalizeDsl { dsl ->
-        val android = dsl as? CommonExtension
-        val hasLocalPath = providers.fileContents(layout.settingsDirectory.file("local.properties")).asText
-            .map { Properties().apply { load(it.reader()) }.containsKey("ndk.dir") }.getOrElse(false)
-        if (android?.ndkPath != null || hasLocalPath) {
-            ndk.set(components.sdkComponents.ndkDirectory)
-        } else {
-            if (android != null && android.ndkVersion == initialVersion &&
-                android.externalNativeBuild.cmake.path == null && android.externalNativeBuild.ndkBuild.path == null) {
-                android.ndkVersion = DEFAULT_NDK
-            }
-            val selected = android?.ndkVersion ?: DEFAULT_NDK
-            require(selected.matches(Regex("""\d+\.\d+\.\d+(?:[- ](?:alpha|beta|rc)\d+)?"""))) {
-                "Invalid Android NDK version '$selected'. Set android.ndkVersion to a full revision."
-            }
-            version.set(selected)
-            ndk.set(sdk.map { it.dir("ndk/$selected") })
+    val android = extensions.findByType(CommonExtension::class.java)
+    val hasLocalPath = providers.fileContents(layout.settingsDirectory.file("local.properties")).asText
+        .map { Properties().apply { load(it.reader()) }.containsKey("ndk.dir") }.getOrElse(false)
+    val version = if (android?.ndkPath != null || hasLocalPath) null else android?.ndkVersion ?: KMP_NDK
+    if (version != null) {
+        require(version.matches(Regex("""\d+\.\d+\.\d+(?:[- ](?:alpha|beta|rc)\d+)?"""))) {
+            "Invalid Android NDK version '$version'. Set android.ndkVersion to a full revision."
         }
     }
     val offline = gradle.startParameter.isOffline
@@ -55,7 +40,7 @@ internal fun androidNdk(
         it.revision.set(version)
         it.download.set(sdkDownload.map { enabled -> !offline && enabled })
     }
-    ndk
+    if (version == null) components.sdkComponents.ndkDirectory else sdk.map { it.dir("ndk/$version") }
 }
 
 @UntrackedTask(because = "The Android SDK is shared by builds and managed by SDK Manager")
