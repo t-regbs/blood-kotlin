@@ -7,7 +7,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProbeTest {
-    @Test fun nativeCallsAndTrapRecovery() {
+    @Test
+    @JvmName("division_by_zero_recovery")
+    fun `native calls recover after division by zero`() {
         assertEquals(5, Probe.add(2, 3))
         assertEquals(42, Probe.multiply(6, 7))
         assertEquals(3.75f, Probe.scale(2.5f), 0.0f)
@@ -17,7 +19,9 @@ class ProbeTest {
         assertEquals(3, Probe.checkedDivide(6, 2))
     }
 
-    @Test fun synchronousWritableBuffer() {
+    @Test
+    @JvmName("buffer_bounds_and_recovery")
+    fun `buffer writes respect bounds and recover after errors`() {
         val le = ByteOrder.LITTLE_ENDIAN
         val buffer = ByteBuffer.allocateDirect(4).order(le)
         buffer.put(0, 42).put(3, 77)

@@ -57,7 +57,6 @@ priv fn valid_state(f: [u8]) -> bool {
 @export("advance_frame")
 pub fn advance_frame(ticks: i32, mut frame: [u8]) -> i32 {
     if frame.len < 33554432 || word(frame, 0) != 0x464c5558 || word(frame, 4) != 1 { return 1 }
-    let begin = std.perf.now_ns()
     put(mut frame, 48, 0)
     put(mut frame, 52, 0)
     put(mut frame, 56, 0)
@@ -81,10 +80,5 @@ pub fn advance_frame(ticks: i32, mut frame: [u8]) -> i32 {
     }
     let elapsed = word(frame, 60) + ticks.to_u64()
     put(mut frame, 60, elapsed)
-    let meshing = std.perf.now_ns()
-    let status = surface(mut frame)
-    let end = std.perf.now_ns()
-    put(mut frame, 72, meshing - begin)
-    put(mut frame, 76, end - meshing)
-    status
+    surface(mut frame)
 }

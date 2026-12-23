@@ -35,8 +35,6 @@ internal class FluxFrame {
         private set
     var tick = 0
         private set
-    val solverNanos get() = bytes.getInt(72).toLong() and 0xffffffffL
-    val meshNanos get() = bytes.getInt(76).toLong() and 0xffffffffL
 
     private fun region(offset: Int, length: Int): ByteBuffer =
         bytes.duplicate().apply { position(offset); limit(offset + length) }

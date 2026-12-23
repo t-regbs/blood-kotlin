@@ -1,44 +1,23 @@
 package com.timilehinaregbesola.blood.miniflux
 
 import android.content.Context
-import android.content.Intent
 import android.opengl.GLSurfaceView
-import android.os.Trace
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.hypot
 import kotlin.math.min
 
-internal class FluxSurface(context: Context, intent: Intent) :
-    GLSurfaceView(context), Choreographer.FrameCallback {
+internal class FluxSurface(
+    context: Context,
+    initial: FluxUiState,
+    private val onEvent: (FluxEvent) -> Unit,
+) : GLSurfaceView(context), Choreographer.FrameCallback {
 
-    private val looping = intent.getBooleanExtra("benchmark", false)
-    var measuring by mutableStateOf(looping)
-        private set
-    var replay by mutableStateOf(
-        if (looping) Replay.PULL else when (intent.getStringExtra("replay")) {
-            "pull" -> Replay.PULL
-            "flick" -> Replay.FLICK
-            "splash" -> Replay.SPLASH
-            "idle" -> Replay.IDLE
-            else -> Replay.LIVE
-        }
-    )
-        private set
-    var paused by mutableStateOf(false)
-        private set
-    var fault by mutableStateOf<String?>(null)
-        private set
-    var motion by mutableStateOf(false)
-        private set
-
+    private var state = initial
     private var resumed = false
     private val clock = Choreographer.getInstance()
     private var nextFrame = 0L
@@ -46,7 +25,7 @@ internal class FluxSurface(context: Context, intent: Intent) :
         context, { display?.rotation ?: Surface.ROTATION_0 }, { input(Gesture(Action.SHAKE)) }
     )
     val supportsMotion get() = controls.available
-    private val glLoop = FrameLoop(intent.getIntExtra("tick", -1).coerceIn(-1, 10_000))
+    private val glLoop = FrameLoop(initial)
     private var viewport = Viewport(1, 1)
     private var finger = MotionEvent.INVALID_POINTER_ID
     private var lastTime = 0L
@@ -79,8 +58,8 @@ internal class FluxSurface(context: Context, intent: Intent) :
 
     private fun schedule() {
         clock.removeFrameCallback(this)
-        val playing = resumed && !paused && fault == null
-        controls.enable(motion && playing)
+        val playing = resumed && !state.paused && state.fault == null
+        controls.enable(state.motion && playing)
         if (playing) {
             nextFrame = 0
             clock.postFrameCallback(this)
@@ -97,43 +76,24 @@ internal class FluxSurface(context: Context, intent: Intent) :
         clock.postFrameCallback(this)
     }
 
-    fun togglePause() {
-        paused = !paused
-        cancelGrip()
-        val requestedPause = paused
-        onGlThread { it.setPaused(requestedPause) }
-        schedule()
-    }
-
-    fun toggleMotion() {
-        motion = !motion
-        if (motion) live()
-        schedule()
-    }
-
-    fun restart(mode: Replay) {
-        cancelGrip()
-        paused = false
-        replay = mode
-        if (mode != Replay.LIVE) motion = false
-        onGlThread { it.restart(mode) }
-        schedule()
-    }
-
-    fun endBenchmark() {
-        if (!measuring) return
-        measuring = false
-        keepScreenOn = false
-        restart(Replay.LIVE)
-    }
-
-    private fun live() {
-        replay = Replay.LIVE
-        onGlThread { it.live() }
-        if (paused) {
-            paused = false
-            schedule()
+    fun render(next: FluxUiState) {
+        val previous = state
+        if (next == previous) return
+        state = next
+        when {
+            next.restartId != previous.restartId -> {
+                cancelGrip()
+                onGlThread { it.restart(next.replay) }
+            }
+            next.paused && !previous.paused -> {
+                cancelGrip()
+                onGlThread { it.setPaused(true) }
+            }
+            next.replay == Replay.LIVE && (previous.replay != Replay.LIVE || next.stopAt != previous.stopAt) ->
+                onGlThread { it.live() }
+            !next.paused && previous.paused -> onGlThread { it.setPaused(false) }
         }
+        schedule()
     }
 
     private fun onGlThread(action: (FrameLoop) -> Unit) = queueEvent { action(glLoop) }
@@ -154,14 +114,13 @@ internal class FluxSurface(context: Context, intent: Intent) :
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (measuring) return true
-        if (fault != null) return false
+        if (state.fault != null) return false
         if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
             cancelGrip()
             return true
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            live()
+            onEvent(FluxEvent.Touch)
             finger = event.getPointerId(0)
             travel = 0f
         }
@@ -199,27 +158,18 @@ internal class FluxSurface(context: Context, intent: Intent) :
         return true
     }
 
-    private inner class FrameLoop(private var stopAt: Int) : Renderer {
+    private inner class FrameLoop(initial: FluxUiState) : Renderer {
+        private var stopAt = initial.stopAt
         private val frame by lazy(LazyThreadSafetyMode.NONE) { FluxFrame() }
         private var renderer: LiquidRenderer? = null
         private var view = Viewport(1, 1)
-        private var mode = replay
+        private var mode = initial.replay
         private var reset = true
         private var upload = false
         private var previous = 0L
         private var debt = 0.0
         private val events = ArrayDeque<Gesture>()
-        private var benchmark = looping
-        private var elapsed = 0L
-        private var interval = 0L
-        private var dropped = 0L
-        private var simulated = 0
-        private var solverTime = 0L
-        private var meshTime = 0L
-        private var uploadTime = 0L
-        private var drawTime = 0L
-        private var frames = 0
-        private var frozen = false
+        private var frozen = initial.paused
         private var failed = false
 
         fun resetTime() {
@@ -233,7 +183,6 @@ internal class FluxSurface(context: Context, intent: Intent) :
         }
 
         fun live() {
-            benchmark = false
             mode = Replay.LIVE
             if (frozen) resetTime()
             frozen = false
@@ -269,38 +218,10 @@ internal class FluxSurface(context: Context, intent: Intent) :
 
         override fun onDrawFrame(gl: GL10?) = guarded {
             val gpu = renderer ?: return@guarded
-            if (!failed && !frozen && (!paused || reset)) {
+            if (!failed && (!frozen || reset)) {
                 val now = System.nanoTime()
                 val delta = if (previous == 0L) 0L else now - previous
                 previous = now
-                if (benchmark) {
-                    elapsed += delta
-                    val current = elapsed / 4_000_000_000L
-                    if (current != interval) {
-                        interval = current
-                        mode = when (current % 3) {
-                            0L -> Replay.PULL
-                            1L -> Replay.FLICK
-                            else -> Replay.SPLASH
-                        }
-                        val activeMode = mode
-                        post { if (measuring) replay = activeMode }
-                        reset = true
-                        debt = 0.0
-                        if (simulated > 0 && frames > 0) {
-                            Log.i(TAG, "Interval $interval frames=$frames updates=$simulated dropped=$dropped " +
-                                "mean_us solver=${solverTime / simulated / 1000} mesh=${meshTime / simulated / 1000} " +
-                                "upload=${uploadTime / simulated / 1000} draw_submit=${drawTime / frames / 1000}")
-                        }
-                        frames = 0
-                        simulated = 0
-                        solverTime = 0
-                        meshTime = 0
-                        uploadTime = 0
-                        drawTime = 0
-                    }
-                }
-                if (delta > 50_000_000L) dropped += (delta - 50_000_000L) / 16_666_667L
                 val rate = if (frame.tick < 111) .74 else 1.0
                 debt += min(delta, 50_000_000L) * rate * 60.0 / 1e9
                 val ticks = when {
@@ -312,24 +233,16 @@ internal class FluxSurface(context: Context, intent: Intent) :
                 if (reset || ticks > 0 || events.isNotEmpty()) {
                     val x = controls.x
                     val y = controls.y
-                    Trace.beginSection("Flux.advanceFrame")
                     try {
                         frame.advance(ticks, mode, reset, events.removeFirstOrNull(),
                             view.vectorX(x, y), view.vectorY(x, y))
                     } catch (e: Exception) {
                         gpu.drawUploadedMesh()
                         throw e
-                    } finally {
-                        Trace.endSection()
                     }
                     if (reset || frame.tick == stopAt) {
                         Log.i(TAG, "$mode tick=${frame.tick} vertices=${frame.vertexCount} " +
                             "indices=${frame.indexCount} beads=${frame.beadCount}")
-                    }
-                    if (benchmark) {
-                        simulated++
-                        solverTime += frame.solverNanos
-                        meshTime += frame.meshNanos
                     }
                     reset = false
                     upload = true
@@ -337,32 +250,15 @@ internal class FluxSurface(context: Context, intent: Intent) :
                         frozen = true
                         stopAt = -1
                         resetTime()
-                        post { paused = true; schedule() }
+                        post { onEvent(FluxEvent.ReachedTick) }
                     }
                 }
             }
             if (upload && !failed) {
-                val start = if (benchmark) System.nanoTime() else 0L
-                Trace.beginSection("Flux.upload")
-                try {
-                    gpu.upload(frame)
-                    upload = false
-                } finally {
-                    Trace.endSection()
-                }
-                if (benchmark) uploadTime += System.nanoTime() - start
+                gpu.upload(frame)
+                upload = false
             }
-            val start = if (benchmark) System.nanoTime() else 0L
-            Trace.beginSection("Flux.draw")
-            try {
-                gpu.drawUploadedMesh()
-            } finally {
-                Trace.endSection()
-            }
-            if (benchmark) {
-                drawTime += System.nanoTime() - start
-                frames++
-            }
+            gpu.drawUploadedMesh()
         }
 
         private inline fun guarded(block: () -> Unit) {
@@ -379,10 +275,7 @@ internal class FluxSurface(context: Context, intent: Intent) :
             if (failed) return
             failed = true
             Log.e(TAG, "Frame failed", e)
-            post {
-                fault = e.message ?: e.javaClass.simpleName
-                schedule()
-            }
+            post { onEvent(FluxEvent.Failed(e.message ?: e.javaClass.simpleName)) }
         }
     }
 }
