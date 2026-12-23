@@ -12,7 +12,9 @@ class ReplayTest {
     private val frame = ByteBuffer.allocateDirect(32 shl 20).order(ByteOrder.LITTLE_ENDIAN)
         .putInt(0, 0x464c5558).putInt(4, 1)
 
-    @Test fun fixedTickPlayback() {
+    @Test
+    @JvmName("replay_checkpoints")
+    fun `replay matches the recorded checkpoints`() {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val fixture = assets.open("mini-flux-v1.json").bufferedReader().use { JSONObject(it.readText()) }
         val inputs = fixture.getJSONObject("checkpoints")
@@ -53,7 +55,9 @@ class ReplayTest {
         }
     }
 
-    @Test fun rejectBadFramesThenRestart() {
+    @Test
+    @JvmName("recovery_from_invalid_frames")
+    fun `the simulation restarts after invalid frames`() {
         assertEquals(1, Flux.advanceFrame(0, ByteBuffer.allocateDirect(256).order(ByteOrder.LITTLE_ENDIAN)))
         assertEquals(2, Flux.advanceFrame(4, frame))
         assertEquals(2, Flux.advanceFrame(1, frame))
