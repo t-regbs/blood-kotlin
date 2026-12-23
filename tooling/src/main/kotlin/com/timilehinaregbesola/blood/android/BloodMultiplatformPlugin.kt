@@ -61,6 +61,7 @@ class BloodMultiplatformPlugin : Plugin<Project> {
 
         val desktop by lazy {
             tasks.register("linkBloodDesktop", LinkBloodDesktop::class.java) {
+                configureDesktopToolchain(it)
                 it.header.set(host.flatMap { task -> task.header })
                 it.library.set(host.flatMap { task -> task.library })
                 it.source.set(bindings.flatMap { task -> task.jni })

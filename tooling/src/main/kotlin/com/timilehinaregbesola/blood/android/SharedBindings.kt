@@ -1,6 +1,7 @@
 package com.timilehinaregbesola.blood.android
 
 import org.gradle.api.DefaultTask
+import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFileProperty
@@ -83,6 +84,20 @@ abstract class GenerateWasmBindings : DefaultTask() {
     }
 }
 
+internal fun Project.configureDesktopToolchain(task: LinkBloodDesktop) {
+    val sdk = providers.environmentVariable("SDKROOT").filter { it.isNotBlank() }.orElse("macosx")
+    fun xcrun(vararg args: String) = providers.exec {
+        it.commandLine("/usr/bin/xcrun", "--sdk", sdk.get(), *args)
+    }.standardOutput.asText.map { File(it.trim()) }
+
+    task.jniHeaders.set(File(System.getProperty("java.home"), "include"))
+    task.clang.set(layout.file(xcrun("--find", "clang")))
+    task.linker.set(layout.file(xcrun("--find", "ld")))
+    task.sdk.set(layout.dir(xcrun("--show-sdk-path")))
+    task.deploymentTarget.set(providers.environmentVariable("MACOSX_DEPLOYMENT_TARGET")
+        .filter { it.isNotBlank() }.orElse("15.0"))
+}
+
 @DisableCachingByDefault(because = "Uses the active macOS SDK and Gradle JDK headers")
 abstract class LinkBloodDesktop : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
@@ -90,16 +105,26 @@ abstract class LinkBloodDesktop : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val header: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val library: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val source: RegularFileProperty
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val jniHeaders: DirectoryProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val clang: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val linker: RegularFileProperty
+    @get:Internal abstract val sdk: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE)
+    val sdkMetadata get() = listOf(sdk.file("SDKSettings.json"), sdk.file("System/Library/CoreServices/SystemVersion.plist"))
+    @get:Input abstract val deploymentTarget: Property<String>
     @get:Input abstract val module: Property<String>
     @get:Input abstract val namespace: Property<String>
     @get:OutputDirectory abstract val resources: DirectoryProperty
 
     @TaskAction fun link() {
-        val include = File(System.getProperty("java.home"), "include")
+        val include = jniHeaders.get().asFile
         val path = File(desktopLibrary(namespace.get(), module.get()))
         val tmp = temporaryDir.resolve(path.name)
         exec.exec {
-            it.commandLine("/usr/bin/clang", "-dynamiclib", "-O2", "-fvisibility=hidden",
+            it.setEnvironment(mapOf("PATH" to "/usr/bin:/bin", "TMPDIR" to temporaryDir.absolutePath))
+            it.commandLine(clang.get().asFile, "-dynamiclib", "-O2", "-fvisibility=hidden",
+                "--ld-path=${linker.get().asFile}", "-isysroot", sdk.get().asFile,
+                "-mmacosx-version-min=${deploymentTarget.get()}",
                 "-I$include", "-I$include/darwin", "-iquote", header.get().asFile.parent,
                 source.get().asFile, library.get().asFile, "-o", tmp)
         }
