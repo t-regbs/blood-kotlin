@@ -38,7 +38,7 @@ class BindingsTest {
         assertEquals("Probe", actual.className)
         assertEquals("-keep class com.timilehinaregbesola.blood.probe.blood.Probe { private native <methods>; }\n", actual.rules)
         assertTrue(actual.kotlin.contains("package com.timilehinaregbesola.blood.probe.blood"))
-        assertTrue(actual.kotlin.contains("System.loadLibrary(\"probe_jni\")"))
+        assertTrue(actual.kotlin.contains("System.loadLibrary(\"blood_probe_7496f5aca8d82a8d8607b6b1_jni\")"))
         assertTrue(actual.kotlin.contains("public fun checkedDivide(a: kotlin.Int, b: kotlin.Int): kotlin.Int"))
         assertTrue(actual.kotlin.contains("private external fun native_scale(x: kotlin.Float): kotlin.Float"))
         assertTrue(actual.kotlin.contains("fillBuffer(n: kotlin.Int, data: java.nio.ByteBuffer)"))
@@ -64,9 +64,21 @@ class BindingsTest {
     @Test fun libraryAndClassNamesAreDerivedSeparately() {
         val g = Bindings.generate(header, "my_probe", "example.demo.blood", probeBuffers)
         assertEquals("MyProbe", g.className)
-        assertTrue(g.kotlin.contains("System.loadLibrary(\"my_probe_jni\")"))
+        assertTrue(g.kotlin.contains("System.loadLibrary(\"blood_my_probe_5a4ba4a3b09c07b26e731e64_jni\")"))
         assertTrue(g.c.contains("\"example/demo/blood/MyProbe\""))
         assertTrue(g.c.contains("#include \"my_probe.h\""))
+    }
+
+    @Test fun androidRuntimeAndBridgeNamesAreDisjointAcrossBindingOwners() {
+        val packages = listOf("probe", "probe_jni", "x".repeat(80), "x".repeat(81))
+        val names = listOf("example.peer", "example.shared").flatMap { ns ->
+            packages.flatMap { pkg ->
+                val name = androidLibraryName(ns, pkg)
+                listOf(name, "${name}_jni")
+            }
+        }
+        assertEquals(names.size, names.toSet().size)
+        assertTrue(names.all { it.length <= 75 && it.matches(Regex("[A-Za-z0-9_]+")) })
     }
 
     @Test fun signatureEditChangesBothSides() {

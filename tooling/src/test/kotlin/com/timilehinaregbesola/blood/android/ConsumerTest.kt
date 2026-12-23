@@ -103,10 +103,11 @@ class ConsumerTest {
             val apk = dir.listFiles().orEmpty().single { it.extension == "apk" }
             return ZipFile(apk).use { zip ->
                 val names = zip.entries().asSequence().map { it.name }.filter { it.startsWith("lib/") }.toList()
-                for (file in listOf("libprobe.so", "libprobe_jni.so")) {
+                val base = androidLibraryName("com.timilehinaregbesola.blood.consumer.blood", "probe")
+                for (file in listOf("lib$base.so", "lib${base}_jni.so")) {
                     assertEquals(1, names.count { it == "lib/arm64-v8a/$file" })
                 }
-                zip.getInputStream(zip.getEntry("lib/arm64-v8a/libprobe.so")).use { it.readBytes() }
+                zip.getInputStream(zip.getEntry("lib/arm64-v8a/lib$base.so")).use { it.readBytes() }
             }
         }
 

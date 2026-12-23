@@ -1,5 +1,13 @@
 package com.timilehinaregbesola.blood.android
 
+import java.security.MessageDigest
+import java.util.HexFormat
+
+internal fun androidLibraryName(namespace: String, packageName: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest("$namespace:$packageName".toByteArray())
+    return "blood_${packageName.take(40)}_${HexFormat.of().formatHex(digest, 0, 12)}"
+}
+
 data class Generated(val kotlin: String, val c: String, val rules: String, val className: String)
 
 internal enum class HeaderFormat { NATIVE, WASM }
@@ -21,7 +29,8 @@ object Bindings {
         val exports = exports(header, packageName, namespace, buffers)
         val className = className(packageName)
         return Generated(
-            kotlin = kotlinSource(namespace, className, exports, shared, """java.lang.System.loadLibrary("${packageName}_jni")"""),
+            kotlin = kotlinSource(namespace, className, exports, shared,
+                """java.lang.System.loadLibrary("${androidLibraryName(namespace, packageName)}_jni")"""),
             c = jniSource(namespace, className, packageName, exports),
             rules = keepRules(namespace, packageName),
             className = className

@@ -99,6 +99,7 @@ abstract class BloodCompilation : DefaultTask() {
 
 @DisableCachingByDefault(because = "Native paths and compiler store are host-specific")
 abstract class CompileBlood : BloodCompilation() {
+    @get:Input val soname: String get() = library.get().asFile.name
     @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE)
     abstract val ndkRevision: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
@@ -106,9 +107,8 @@ abstract class CompileBlood : BloodCompilation() {
     @get:Input abstract val development: Property<Boolean>
 
     @TaskAction fun build() {
-        val name = library.get().asFile.name
-        require(!platformLibraries.get().asFile.readText().contains("\"$name\"")) {
-            "Package '${module.get()}' would shadow the Android system library $name. Rename the Blood package."
+        require(!platformLibraries.get().asFile.readText().contains("\"$soname\"")) {
+            "Package '${module.get()}' would shadow the Android system library $soname. Rename the Blood package."
         }
         compile("android-arm64", "cdylib", development.get(), mapOf("ANDROID_NDK_HOME" to ndkRevision.get().asFile.parent))
     }
@@ -174,7 +174,6 @@ abstract class LinkBridge : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val header: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val library: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val ndkRevision: RegularFileProperty
-    @get:Input abstract val module: Property<String>
     @get:Input abstract val development: Property<Boolean>
     @get:OutputFile abstract val bridge: RegularFileProperty
 
@@ -187,7 +186,7 @@ abstract class LinkBridge : DefaultTask() {
                 if (development.get()) "-g" else "-O2", "-Wall", "-Wextra", "-Werror",
                 "-Wl,-z,defs", "-Wl,-z,max-page-size=16384", "-Wl,-soname,${out.name}",
                 "-iquote", header.get().asFile.parent, source.get().asFile,
-                "-L${library.get().asFile.parent}", "-l${module.get()}", "-o", out)
+                library.get().asFile, "-o", out)
         }
         out.publishTo(bridge)
     }

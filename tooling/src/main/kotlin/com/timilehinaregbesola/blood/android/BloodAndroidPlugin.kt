@@ -117,6 +117,7 @@ private object AndroidTargets {
         agp8: Boolean,
     ) = with(project) {
         val name = module.name
+        val nativeName = namespace.zip(name, ::androidLibraryName)
         val options = module.options
         val ndkRevision = ndk.map { it.file("source.properties") }
         require(variant.minSdk.apiLevel >= 28) { "Blood requires Android API 28 or newer" }
@@ -132,7 +133,7 @@ private object AndroidTargets {
             task.platformLibraries.set(ndk.map { it.file("meta/system_libs.json") })
             task.store.set(output.map { it.dir("store") })
             task.header.set(output.zip(name) { dir, pkg -> dir.file("native/$pkg.h") })
-            task.library.set(output.zip(name) { dir, pkg -> dir.file("native/lib$pkg.so") })
+            task.library.set(output.zip(nativeName) { dir, base -> dir.file("native/lib$base.so") })
         }
         val generate = tasks.register("generateBindings$suffix", GenerateBindings::class.java) { task ->
             task.header.set(compile.flatMap { it.header })
@@ -144,13 +145,12 @@ private object AndroidTargets {
             task.rules.set(output.map { it.file("bridge/keep.pro") })
         }
         val link = tasks.register("linkBridge$suffix", LinkBridge::class.java) { task ->
-            task.module.set(name)
             task.development.set(development)
             task.ndkRevision.set(ndkRevision)
             task.header.set(compile.flatMap { it.header })
             task.source.set(generate.flatMap { it.source })
             task.library.set(compile.flatMap { it.library })
-            task.bridge.set(output.zip(name) { dir, pkg -> dir.file("jni/lib${pkg}_jni.so") })
+            task.bridge.set(output.zip(nativeName) { dir, base -> dir.file("jni/lib${base}_jni.so") })
         }
         val stage = tasks.register("stageNative$suffix", StageNative::class.java) { task ->
             task.library.set(compile.flatMap { it.library })

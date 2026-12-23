@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH='' cd -P "$(dirname "$0")/.." && pwd)
+. "$ROOT/scripts/android-libraries.sh"
 ID=${BLOOD_PLUGIN_ID:-com.timilehinaregbesola.blood.android}
 GROUP=${BLOOD_PLUGIN_GROUP:-$ID}
 VERSION=${BLOOD_PLUGIN_VERSION:-0.1.0-dev}
@@ -133,7 +134,8 @@ class MainActivity : android.app.Activity() {
 }
 EOF
 assemble
-verify_apk debug calc add
+app_library=$(blood_library_name example.legacy.blood calc)
+verify_apk debug "$app_library" add
 if [ -n "${BLOOD_TEST_SERIAL:-}" ]; then
     sh "$ROOT/scripts/check-apk-result.sh" "$WORK/app/build/outputs/apk/debug/app-debug.apk" example.legacy "Blood result = 5"
 fi
@@ -176,16 +178,17 @@ EOF
 sed 's/Calc.add(2, 3)/Calc.add(2, example.shared.answer())/' "$APP/kotlin/MainActivity.kt" > "$WORK/Updated.kt"
 mv "$WORK/Updated.kt" "$APP/kotlin/MainActivity.kt"
 assemble :shared:jvmJar :shared:assembleRelease :app:assembleRelease
+shared_library=$(blood_library_name example.shared.blood sharedcalc)
 for variant in debug release; do
-    verify_apk "$variant" calc add
-    verify_apk "$variant" sharedcalc sum
+    verify_apk "$variant" "$app_library" add
+    verify_apk "$variant" "$shared_library" sum
     if [ -n "${BLOOD_TEST_SERIAL:-}" ]; then
         sh "$ROOT/scripts/check-apk-result.sh" "$WORK/app/build/outputs/apk/$variant/app-$variant.apk" example.legacy "Blood result = 44"
     fi
 done
 aar="$WORK/shared/build/outputs/aar/shared-release.aar"
 unzip -Z1 "$aar" > "$WORK/aar-entries"
-for lib in libsharedcalc.so libsharedcalc_jni.so; do
+for lib in "lib$shared_library.so" "lib${shared_library}_jni.so"; do
     grep -Fxq "jni/arm64-v8a/$lib" "$WORK/aar-entries" || fail "Missing $lib in $aar"
 done
 unzip -p "$aar" proguard.txt | grep -Fq 'example.shared.blood.Sharedcalc' || fail "Missing JNI keep rules in $aar"

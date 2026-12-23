@@ -2,6 +2,7 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -P "$(dirname "$0")/.." && pwd)
+. "$ROOT/scripts/android-libraries.sh"
 VERSION=${BLOOD_PLUGIN_VERSION:-0.1.0-dev}
 REPO=${BLOOD_PLUGIN_REPO:-"$ROOT/tooling/build/repository"}
 GROUP="$REPO/com/timilehinaregbesola/blood/android"
@@ -93,6 +94,7 @@ done
 [ -n "${OBJDUMP:-}" ] || fail "Missing NDK 29.0.14206865 after build"
 
 OUT="$WORK/app/build/outputs"
+base=$(blood_library_name com.timilehinaregbesola.blood.probe.blood probe)
 grep -Fq 'com.timilehinaregbesola.blood.probe.blood.Probe -> com.timilehinaregbesola.blood.probe.blood.Probe:' \
     "$OUT/mapping/release/mapping.txt" || fail "R8 removed or renamed the JNI class"
 for variant in debug release; do
@@ -104,7 +106,7 @@ for variant in debug release; do
     for name in native_add native_multiply native_checked_divide native_scale native_fill_buffer; do
         LC_ALL=C grep -aFq "$name" "$WORK/classes.dex" || fail "Missing $name in $variant"
     done
-    for lib in libprobe.so libprobe_jni.so; do
+    for lib in "lib$base.so" "lib${base}_jni.so"; do
         entry="lib/arm64-v8a/$lib"
         [ "$(grep -Fxc "$entry" "$WORK/entries")" = 1 ] || fail "Expected one $entry in $variant"
         unzip -p "$apk" "$entry" > "$WORK/$lib"
@@ -115,7 +117,7 @@ for variant in debug release; do
             END { exit !(arm && segments && !bad) }
         ' "$WORK/$lib.txt" || fail "Bad ARM64 format or LOAD alignment in $variant $lib"
     done
-    grep -Eq 'NEEDED[[:space:]]+libprobe\.so$' "$WORK/libprobe_jni.so.txt" || fail "Broken JNI dependency in $variant"
+    grep -Eq "NEEDED[[:space:]]+lib${base}[.]so$" "$WORK/lib${base}_jni.so.txt" || fail "Broken JNI dependency in $variant"
     if [ -n "${BLOOD_TEST_SERIAL:-}" ]; then
         sh "$ROOT/scripts/check-apk-result.sh" "$apk" com.timilehinaregbesola.blood.probe "Probe.multiply(6, 7) = 42"
     fi

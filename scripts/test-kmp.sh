@@ -2,11 +2,17 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -P "$(dirname "$0")/.." && pwd)
+. "$ROOT/scripts/android-libraries.sh"
 REPO=${BLOOD_PLUGIN_REPO:-"$ROOT/tooling/build/repository"}
-PLUGIN_ID=${BLOOD_PLUGIN_ID:-com.timilehinaregbesola.blood.android}
-GROUP=${BLOOD_PLUGIN_GROUP:-$PLUGIN_ID}
-if [ "${BLOOD_SHARED:-0}" = 1 ]; then PLUGIN_ID=com.timilehinaregbesola.blood; fi
+ANDROID_ID=${BLOOD_PLUGIN_ID:-com.timilehinaregbesola.blood.android}
+GROUP=${BLOOD_PLUGIN_GROUP:-$ANDROID_ID}
 VERSION=${BLOOD_PLUGIN_VERSION:-0.1.0-dev}
+PLUGIN_ID=$ANDROID_ID
+shared_plugin=
+if [ "${BLOOD_SHARED:-0}" = 1 ]; then
+    PLUGIN_ID=com.timilehinaregbesola.blood
+    shared_plugin="id(\"$PLUGIN_ID\") version \"$VERSION\" apply false"
+fi
 ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}"
 export ANDROID_HOME
@@ -34,7 +40,7 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/blood-kmp.XXXXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 trap 'exit 1' HUP INT TERM
-mkdir -p "$WORK/app/src/main/kotlin"
+mkdir -p "$WORK/app/src/main/kotlin" "$WORK/peer/src/main/blood"
 for target in common android jvm; do
     mkdir -p "$WORK/shared/src/${target}Main/kotlin"
 done
@@ -46,6 +52,7 @@ pluginManagement {
             forRepository { maven { url = uri(providers.gradleProperty("smoke.repository").get()) } }
             filter {
                 includeGroup("$PLUGIN_ID")
+                includeGroup("$ANDROID_ID")
                 includeGroup("$GROUP")
             }
         }
@@ -55,15 +62,17 @@ pluginManagement {
 }
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "blood-kmp-consumer"
-include(":shared", ":app")
+include(":shared", ":peer", ":app")
 EOF
 cat > "$WORK/build.gradle.kts" <<EOF
 plugins {
     id("com.android.application") version "$agp" apply false
+    id("com.android.library") version "$agp" apply false
     id("com.android.kotlin.multiplatform.library") version "$agp" apply false
     $extra_plugin
     kotlin("multiplatform") version "$kotlin" apply false
-    id("$PLUGIN_ID") version "$VERSION" apply false
+    id("$ANDROID_ID") version "$VERSION" apply false
+    $shared_plugin
 }
 EOF
 cat > "$WORK/shared/build.gradle.kts" <<EOF
@@ -81,6 +90,29 @@ kotlin {
     }
     jvm()
 }
+EOF
+cat > "$WORK/peer/build.gradle.kts" <<EOF
+plugins {
+    id("com.android.library")
+    $app_plugin
+    id("$ANDROID_ID")
+}
+$app_toolchain
+android {
+    namespace = "example.peer"
+    compileSdk = $sdk
+    ndkVersion = "29.0.14206865"
+    defaultConfig { minSdk = 28 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+EOF
+echo '<manifest/>' > "$WORK/peer/src/main/AndroidManifest.xml"
+cat > "$WORK/peer/src/main/blood/probe.blood" <<'EOF'
+@export("add")
+pub fn add(a: i32, b: i32) -> i32 { a * b }
 EOF
 cat > "$WORK/app/build.gradle.kts" <<EOF
 plugins {
@@ -109,7 +141,10 @@ android {
         }
     }
 }
-dependencies { implementation(project(":shared")) }
+dependencies {
+    implementation(project(":shared"))
+    implementation(project(":peer"))
+}
 EOF
 cat > "$WORK/app/src/main/AndroidManifest.xml" <<'EOF'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -118,10 +153,13 @@ cat > "$WORK/app/src/main/AndroidManifest.xml" <<'EOF'
 EOF
 cat > "$WORK/app/src/main/kotlin/MainActivity.kt" <<'EOF'
 package example.app
+import example.peer.blood.Probe as Peer
+import example.shared.add
+
 class MainActivity : android.app.Activity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        val result = example.shared.add(2, 3)
+        val result = listOf(add(2, 3), Peer.add(2, 3), Peer.add(3, 4), add(3, 4)).joinToString(",")
         setContentView(android.widget.TextView(this).apply { text = "Blood result = $result" })
     }
 }
@@ -170,7 +208,8 @@ pub fn add(a: i32, b: i32) -> i32 { a + b }
 EOF
 set --
 if [ -n "${BLOOD_EXECUTABLE:-}" ]; then set -- "-Pblood.executable=$BLOOD_EXECUTABLE"; fi
-gradle_consumer "$@" :shared:jvmJar :shared:bundleAndroidMainAar :app:assembleDebug :app:assembleRelease
+gradle_consumer "$@" :shared:jvmJar :shared:bundleAndroidMainAar :peer:assembleDebug :peer:assembleRelease \
+    :app:assembleDebug :app:assembleRelease
 if [ "$source_set" = commonMain ]; then
     unzip -Z1 "$WORK"/shared/build/libs/shared-jvm*.jar > "$WORK/jvm.txt"
     grep -Fxq 'example/shared/blood/Probe.class' "$WORK/jvm.txt" || fail "Missing desktop Kotlin bindings"
@@ -178,28 +217,52 @@ if [ "$source_set" = commonMain ]; then
     if grep -Eq '\.so$' "$WORK/jvm.txt"; then fail "Android libraries leaked into JVM"; fi
 fi
 
+objdump="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-objdump"
+shared=$(blood_library_name example.shared.blood probe)
+peer=$(blood_library_name example.peer.blood probe)
+[ "$shared" != "$peer" ] || fail "The two probe packages must have distinct library names"
+
 check_libs() {
-    unzip -Z1 "$1" > "$WORK/entries"
-    for lib in libprobe.so libprobe_jni.so; do
-        entry="$2/arm64-v8a/$lib"
-        [ "$(grep -Fxc "$entry" "$WORK/entries")" = 1 ] || fail "Expected one $entry in $1"
-    done
+    archive=$1 prefix=$2
+    shift 2
+    for base do
+        printf '%s\n' "$prefix/arm64-v8a/lib$base.so" "$prefix/arm64-v8a/lib${base}_jni.so"
+    done | sort > "$WORK/expected"
+    unzip -Z1 "$archive" | grep -E "^$prefix/.*\.so$" | sort > "$WORK/actual"
+    diff -u "$WORK/expected" "$WORK/actual" || fail "Unexpected native libraries in $archive"
 }
-aar="$WORK/shared/build/outputs/aar/shared.aar"
-check_libs "$aar" jni
-unzip -p "$aar" classes.jar > "$WORK/classes.jar"
-unzip -Z1 "$WORK/classes.jar" > "$WORK/classes.txt"
-grep -Fq 'example/shared/blood/Probe.class' "$WORK/classes.txt" || fail "Missing generated class in AAR"
-unzip -p "$aar" proguard.txt > "$WORK/rules.txt"
-grep -Fq 'example.shared.blood.Probe' "$WORK/rules.txt" || fail "Missing JNI consumer rules in AAR"
+check_aar() {
+    check_libs "$1" jni "$2"
+    unzip -p "$1" classes.jar > "$WORK/classes.jar"
+    unzip -Z1 "$WORK/classes.jar" > "$WORK/classes.txt"
+    grep -Fxq "example/$3/blood/Probe.class" "$WORK/classes.txt" || fail "Missing generated class in $1"
+    unzip -p "$1" proguard.txt > "$WORK/rules.txt"
+    grep -Fq "example.$3.blood.Probe" "$WORK/rules.txt" || fail "Missing JNI consumer rules in $1"
+}
+check_linkage() {
+    for lib in "lib$2.so" "lib${2}_jni.so"; do
+        unzip -p "$1" "lib/arm64-v8a/$lib" > "$WORK/$lib"
+        "$objdump" -p "$WORK/$lib" > "$WORK/$lib.txt"
+        awk -v name="$lib" '$1 == "SONAME" && $2 == name { found = 1 } END { exit !found }' \
+            "$WORK/$lib.txt" || fail "Wrong SONAME for $lib in $1"
+    done
+    needed=$(awk '$1 == "NEEDED" && $2 ~ /^libblood_/ { print $2 }' "$WORK/lib${2}_jni.so.txt")
+    [ "$needed" = "lib$2.so" ] || fail "JNI dependency for $2 in $1 was '$needed'"
+}
+check_aar "$WORK/shared/build/outputs/aar/shared.aar" "$shared" shared
 for variant in debug release; do
-    check_libs "$WORK"/app/build/outputs/apk/"$variant"/*.apk lib
-    unzip -p "$WORK"/app/build/outputs/apk/"$variant"/*.apk 'classes*.dex' > "$WORK/classes.dex"
+    check_aar "$WORK/peer/build/outputs/aar/peer-$variant.aar" "$peer" peer
+    apk="$WORK/app/build/outputs/apk/$variant/app-$variant.apk"
+    check_libs "$apk" lib "$shared" "$peer"
+    check_linkage "$apk" "$shared"
+    check_linkage "$apk" "$peer"
+    unzip -p "$apk" 'classes*.dex' > "$WORK/classes.dex"
     LC_ALL=C grep -aFq native_add "$WORK/classes.dex" || fail "Missing native_add in $variant"
     if [ -n "${BLOOD_TEST_SERIAL:-}" ]; then
-        sh "$ROOT/scripts/check-apk-result.sh" "$WORK"/app/build/outputs/apk/"$variant"/*.apk example.app "Blood result = 5"
+        sh "$ROOT/scripts/check-apk-result.sh" "$apk" example.app "Blood result = 5,6,12,7"
     fi
 done
-grep -Fq 'example.shared.blood.Probe -> example.shared.blood.Probe:' \
-    "$WORK/app/build/outputs/mapping/release/mapping.txt" || fail "R8 removed or renamed the JNI class"
-printf 'Verified KMP %s on AGP %s with JVM JAR, Android AAR, debug and minified release APKs from %s:%s\n' "$source_set" "$agp" "$PLUGIN_ID" "$VERSION"
+for binding in example.shared.blood.Probe example.peer.blood.Probe; do
+    grep -Fq "$binding -> $binding:" "$WORK/app/build/outputs/mapping/release/mapping.txt" || fail "R8 removed or renamed $binding"
+done
+printf 'Verified KMP %s and Android libraries sharing probe.add on AGP %s in debug and minified release\n' "$source_set" "$agp"
