@@ -33,8 +33,8 @@ jobs:
           unzip -q tooling/build/distributions/blood-kotlin-*.zip -d "$RUNNER_TEMP/blood-plugin"
           export BLOOD_WASM_LD="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld"
           ./gradlew -p samples/multiplatform -PbloodRepository="$RUNNER_TEMP/blood-plugin/repository" \
-            :app:assembleDebug :shared:desktopTest :shared:macosArm64Test :shared:wasmJsNodeTest \
-            :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
+            :shared:allTests :shared:linkDebugFrameworkIosArm64 :androidApp:assembleDebug \
+            :desktopApp:run :macosApp:runDebugExecutableMacosArm64 :webApp:wasmJsNodeDevelopmentRun
       - uses: actions/upload-artifact@v6
         with:
           name: blood-kotlin

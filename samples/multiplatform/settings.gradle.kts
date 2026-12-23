@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "blood-multiplatform-sample"
-include(":shared", ":app")
+include(":shared", ":androidApp", ":desktopApp", ":macosApp", ":webApp")

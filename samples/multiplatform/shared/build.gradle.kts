@@ -1,4 +1,3 @@
-import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
@@ -16,11 +15,8 @@ kotlin {
         compileSdk = 37
         minSdk = 28
     }
-    @OptIn(ExperimentalKotlinGradlePluginApi::class)
-    jvm("desktop").mainRun { mainClass.set("example.shared.AnswerKt") }
-    macosArm64 {
-        binaries.executable { entryPoint = "example.shared.main" }
-    }
+    jvm()
+    macosArm64()
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
         it.binaries.framework {
             baseName = "BloodSample"
@@ -28,10 +24,6 @@ kotlin {
         }
     }
     @OptIn(ExperimentalWasmDsl::class)
-    wasmJs {
-        nodejs()
-        browser()
-        binaries.executable()
-    }
+    wasmJs { nodejs() }
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
 }
