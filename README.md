@@ -69,6 +69,7 @@ The multiplatform plugin accepts a nonempty `ByteArray`. The Android-only plugin
 ./scripts/test-published-plugin.sh
 ./scripts/test-kmp.sh
 BLOOD_SHARED=1 ./scripts/test-kmp.sh
+./scripts/test-desktop-link.sh
 ./scripts/test-multiplatform.sh
 ./scripts/test-agp8.sh
 ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease --parallel
@@ -78,4 +79,4 @@ python3 samples/mini-flux/src/main/blood/verify.py
 
 For AGP 8 also install SDK platform 36 and Build Tools 35.0.0. Set `BLOOD_TEST_SERIAL` to an unlocked, dedicated ARM64 test emulator for optional APK execution. The consumer scripts install their test apps on that device and verify the displayed results with the Android CLI. Without this variable they only build and inspect artifacts.
 
-The opt-in TestKit suite builds a separate project, changes implementations and signatures, and checks failure recovery. The publishing test uses only a local Maven repository and development signing. See the [implementation plan](docs/implementation-plan.md), [verification record](docs/verification.md) and [Mini Flux design](docs/mini-flux.md).
+The TestKit suite checks consumer edits, failure recovery and NDK selection. The multi-module test packages two libraries with the same Blood package and export into one app. Both AGP versions exercise debug and R8 builds. The publishing test uses only a local Maven repository and development signing. See the [implementation plan](docs/implementation-plan.md), [verification record](docs/verification.md) and [Mini Flux design](docs/mini-flux.md).

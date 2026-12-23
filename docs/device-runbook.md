@@ -40,11 +40,13 @@ export BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin"
 ./gradlew :samples:probe:stageNativeDebug
 OUT=samples/probe/build/intermediates/blood/debug
 cat "$OUT/native/probe.h"
-"$BIN/llvm-readelf" -h -d --dyn-syms --wide "$OUT/native/libprobe.so"
-"$BIN/llvm-readelf" -d --dyn-syms --wide "$OUT/jni/libprobe_jni.so"
+. scripts/android-libraries.sh
+base=$(blood_library_name com.timilehinaregbesola.blood.probe.blood probe)
+"$BIN/llvm-readelf" -h -d --dyn-syms --wide "$OUT/native/lib$base.so"
+"$BIN/llvm-readelf" -d --dyn-syms --wide "$OUT/jni/lib${base}_jni.so"
 ```
 
-Look for AArch64, SONAME `libprobe.so`, the names marked `@export` in [lib.blood](../samples/probe/src/main/blood/src/lib.blood) and the runtime hooks. The bridge should export `JNI_OnLoad` and depend on `libprobe.so` without a host path. For a compiler failure check the [target profile](https://github.com/anomalyco/blood/blob/v0.0.19/compiler/codegen/target_profile.blood) and [NDK discovery](https://github.com/anomalyco/blood/blob/v0.0.19/compiler/drive_core/toolchain/android_ndk.blood).
+Look for AArch64, a SONAME matching the library filename, the names marked `@export` in [lib.blood](../samples/probe/src/main/blood/src/lib.blood) and the runtime hooks. The bridge should export `JNI_OnLoad` and depend on the matching runtime SONAME without a host path. For a compiler failure check the [target profile](https://github.com/anomalyco/blood/blob/v0.0.19/compiler/codegen/target_profile.blood) and [NDK discovery](https://github.com/anomalyco/blood/blob/v0.0.19/compiler/drive_core/toolchain/android_ndk.blood).
 
 <a id="probe"></a>
 ## 3. M1–M3 · Run Probe

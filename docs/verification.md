@@ -32,9 +32,13 @@ The `0.1.0-dev` distribution provides `com.timilehinaregbesola.blood` for shared
 | 9.4.1 | 9.7.1 | Built-in Android Kotlin, KMP 2.4.20 | Android app, regular Android library, KMP with `com.android.kotlin.multiplatform.library` |
 | 8.13.2 | 8.14.3 | 2.3.21 | Android app with external Kotlin, legacy KMP with `androidTarget()` and `com.android.library`, dedicated Android KMP plugin with `androidLibrary {}` |
 
-The library checks inspect ARM64 libraries and consumer keep rules in the AAR and verify native entry points and class names after R8. With the Android-only plugin, the JVM target built without a compiler and stayed independent after adding Blood to `androidMain`. With the shared plugin, the same call in `commonMain` compiled for both JVM and Android on each AGP version. Both shared Android apps displayed 5 in debug and minified release on an ARM64 API 28 emulator.
+The [multi-module test](../scripts/test-kmp.sh) builds one app with a KMP library and a regular Android library. Both libraries export `probe.add` in distinct Kotlin namespaces. One adds and the other multiplies. The app alternates calls between them. All eight APKs displayed `5,6,12,7` on an ARM64 API 28 emulator across both AGP versions, both KMP source sets (`androidMain` and `commonMain`) and both build types (debug and minified release).
 
-On an ARM64 API 28 emulator, Probe resolved the plugin from Maven Local and displayed 42. Both dedicated KMP apps used the unpacked ZIP and displayed 5. The standalone AGP 8 app displayed 5 in debug, then 44 when it called both its own Blood package and the legacy KMP library. Probe, both dedicated KMP apps and the combined AGP 8 app returned the same values in debug and minified release builds signed with development keys.
+The checks inspect the AARs for generated classes and consumer keep rules, verify all four native libraries in each APK and confirm each JNI bridge links to its own Blood library. Both class names survive R8. With the Android-only plugin, the JVM target built independently of Blood. With the shared plugin, the same call in `commonMain` compiled for JVM and Android.
+
+Probe displayed 42 using the unpacked ZIP. The standalone AGP 8 app displayed 5 in debug, then 44 when it called both its own Blood package and the legacy KMP library. Probe and the combined AGP 8 app returned the same values in debug and minified release builds signed with development keys.
+
+On both AGP versions, a five-library TestKit build checked NDK selection before and after applying Blood, in a `finalizeDsl` callback, with an explicit default and with no override. The Android DSL, NDK preparation and native compilation agreed on the revision in each case. This test checks configuration without installing the alternate NDK.
 
 The [installation guide](installation.md) describes supported hosts, targets and module configuration. These checks cover the versions listed above.
 
@@ -46,7 +50,7 @@ An independent AGP 9.4.1 app used a fresh Gradle user home with read-only access
 - The first online Android build downloaded the 116 MiB Blood 0.0.19 release, verified SHA-256, and installed the compiler and standard library under the test Gradle user home. The API 28 ARM64 emulator displayed 5.
 - Changing only the Blood expression to `a + b + 1` and rebuilding with `--offline` produced 6 on the emulator. A repeat build reused the configuration cache. The source directory still contained only `probe.blood`.
 - A separate JVM-only KMP project used the unpacked ZIP with no Android plugin or SDK configured. With the compiler outside PATH under `BLOOD_HOME` and no managed Blood cache, the offline build selected the installed 0.0.19 compiler and returned 42. Editing only the Blood expression changed the result to 43. Neither build created a Blood download directory.
-- All 26 plugin tests passed, including strict parsing of native and Wasm headers, the consumer edit cycle, switching to a full package, compiler discovery, parallel provisioning, offline reuse, checksum and version rejection and recovery from interrupted extraction. The NDK was present on this Mac. Tests used a simulated SDK for missing NDK and license handling.
+- All 28 plugin tests passed, including strict parsing of native and Wasm headers, the consumer edit cycle, switching to a full package, compiler discovery, parallel provisioning, offline reuse, checksum and version rejection and recovery from interrupted extraction. The NDK was present on this Mac. Tests used a simulated SDK for missing NDK and license handling.
 - A compiler wrapper recorded one version probe across five compilations in a shared module. In a standalone JVM consumer, changing the installed version to 0.0.18 failed the next offline build, even with the configuration cache enabled. Renaming the generated Kotlin namespace left only the new JNI library in the JAR.
 
 ## Shared KMP sample
@@ -60,6 +64,8 @@ The [multiplatform sample](../samples/multiplatform) used Kotlin 2.4.20, Gradle 
 | macOS ARM64 | The native executable printed 42 and both common tests passed. |
 | iOS ARM64 | Both common tests passed on the simulator. Device and simulator frameworks linked. A physical iPhone remains untested. |
 | Wasm JS | Node and a browser both displayed 42. Both common tests passed on Node. |
+
+The [desktop link test](../scripts/test-desktop-link.sh) reused the configuration cache on an unchanged build. Changing a JNI header or the macOS deployment target relinked the library without recompiling Blood. A separate check switched between Command Line Tools and Xcode. The linked SDK changed from 27.0 to 27.3 and back to 27.0.
 
 Run `BLOOD_USE_MAVEN_LOCAL=1 ./scripts/test-multiplatform.sh` to repeat the builds and tests. Set `BLOOD_TEST_SERIAL` to include the Android device check. The browser check used a local HTTP server and the Gradle-generated executable.
 

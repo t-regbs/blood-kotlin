@@ -17,8 +17,10 @@ Each Blood compilation emits a binary and a C header. A body-only edit can chang
 
 The host header defines the shared Kotlin declarations. The desktop JVM bridge and macOS native target reuse the host archive. Android and Wasm generate their implementations from their own headers. Wasm headers omit the native runtime hooks. Apple targets use the shared Kotlin implementation with target-specific cinterop bindings and archives.
 
-## Decisions before wider distribution
+## Packaging and toolchains
 
-1. **Android library names.** Multiple modules in an APK must currently use distinct Blood library names. See [package naming](installation.md#3-write-one-blood-file). Automatic namespacing would need to cover the loader, linker, native dependency names and packaging together.
-2. **Existing NDK settings.** [NDK selection](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/Ndk.kt) compares the version at plugin application with the final DSL value. A convention plugin that sets a pin before Blood can look like an untouched default. For now, check the selected version when adopting Blood in an existing native build. A regression test should exercise both plugin orders before changing the default.
-3. **Desktop relinking.** [LinkBloodDesktop](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/SharedBindings.kt) uses JDK headers and the active Apple SDK. A toolchain-only update might leave Gradle's local up-to-date check satisfied. A clean build forces relinking. Track these inputs before enabling cross-machine caching.
+**Android library names.** The runtime and JNI bridge share a base name derived from the generated Kotlin namespace and Blood package. A short package prefix makes native traces readable. The first 12 bytes of a SHA-256 digest of the full pair distinguish modules and keep names stable across checkouts and variants. Blood emits the final filename as the ELF SONAME. Clang links the bridge against that exact file and Kotlin loads the matching bridge. [The consumer test](../scripts/test-kmp.sh) checks each AAR and the combined APK.
+
+**NDK selection.** [The Android integration](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/Ndk.kt) reads the finalized DSL when AGP provides the first variant. All variants share the resulting NDK directory. The plugin leaves the project's version and path settings untouched.
+
+**Desktop relinking.** [LinkBloodDesktop](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/SharedBindings.kt) uses the selected JDK headers, Clang, linker, SDK metadata and deployment target as Gradle inputs. [The incremental build test](../scripts/test-desktop-link.sh) changes the JNI headers and deployment target independently and checks that the Blood archive is reused.
