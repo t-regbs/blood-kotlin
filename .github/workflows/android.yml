@@ -1,0 +1,48 @@
+name: Android
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install pinned tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;35.0.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+          ./gradlew :samples:probe:prepareBloodCompiler
+      - name: Compare the engine and the reference
+        run: |
+          node docs/fixtures/verify-mini-flux.mjs
+          python3 samples/mini-flux/src/main/blood/verify.py
+      - name: Verify the plugin and consumer edit cycle
+        run: ./gradlew -p tooling validatePlugins test -Pfunctional=true distributionZip
+      - name: Build both apps
+        run: ./gradlew assembleDebug assembleRelease assembleDebugAndroidTest --parallel
+      - name: Resolve the ZIP from independent Android and KMP projects
+        run: |
+          unzip -q tooling/build/distributions/blood-kotlin-0.1.0-dev.zip -d "$RUNNER_TEMP/blood-plugin"
+          export BLOOD_PLUGIN_REPO="$RUNNER_TEMP/blood-plugin/repository"
+          scripts/test-published-plugin.sh
+          scripts/test-kmp.sh
+          BLOOD_SHARED=1 scripts/test-kmp.sh
+          scripts/test-agp8.sh
+          scripts/test-multiplatform.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-results
+          path: |
+            tooling/build/reports/tests
+            tooling/build/distributions/blood-kotlin-*.zip
+            samples/multiplatform/shared/build/reports/tests
+            samples/*/build/outputs/apk
+            samples/*/build/intermediates/blood/*/native/*.h

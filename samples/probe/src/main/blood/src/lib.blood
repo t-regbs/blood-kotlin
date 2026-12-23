@@ -1,0 +1,21 @@
+namespace probe;
+
+@export("add")
+pub fn add(a: i32, b: i32) -> i32 { a + b }
+
+@export("multiply")
+pub fn multiply(a: i32, b: i32) -> i32 { a * b }
+
+@export("checked_divide")
+pub fn checked_divide(a: i32, b: i32) -> i32 { a / b }
+
+@export("scale")
+pub fn scale(x: f32) -> f32 { x * 1.5 }
+
+@export("fill_buffer")
+pub fn fill_buffer(n: i32, mut data: [u8]) -> i32 {
+    if n < 1 || n > 250 { return -1 }
+    data[1] = n.to_u8()
+    data[2] = data[2] + 1u8
+    n
+}
