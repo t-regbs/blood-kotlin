@@ -1,26 +1,28 @@
-# How Blood reaches Kotlin
+# How a Blood export becomes a Kotlin call
 
-Both Gradle plugin IDs resolve to one implementation JAR. The Android entry point serves apps and libraries that use Blood in `main` or `androidMain`. The KMP entry point exposes Blood in `commonMain`. A module applies one of them. No Android plugin or SDK is required for a desktop-only build.
+Each module owns one Blood package. The Android plugin reads `main` or `androidMain`. The multiplatform plugin reads `commonMain`. Both use the [same compiler lookup](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/BloodCompiler.kt).
 
-## Who owns each decision
+## Binding generation
 
-| Decision | Owner |
+The compiler writes a binary and a C header for each target. [Bindings.kt](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/Bindings.kt) reads the exported signatures from the header. A function needs one `@export` annotation. Removing it removes the Kotlin method on the next build.
+
+For example, `probe.blood` with `@export("checked_divide")` generates `Probe.checkedDivide`. If the function traps, the Kotlin call throws `IllegalStateException` with the export name.
+
+## Packaging
+
+| Target | How Kotlin calls Blood |
 | --- | --- |
-| Which package, compiler and buffer policy a module uses | [BloodModule](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/BloodModule.kt) shares those inputs across target tasks. |
-| Which compiler to run | [BloodCompiler](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/BloodCompiler.kt) checks discovered versions lazily. It verifies a downloaded archive and its extracted compiler before publishing the shared installation. |
-| Which functions Kotlin can call | [Bindings](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/Bindings.kt) checks the compiler-emitted header and produces typed exports. The source annotation `@export` is the only registration step. |
-| Where generated files go | [Android](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/BloodAndroidPlugin.kt) attaches them to variants. [KMP](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/BloodMultiplatformPlugin.kt) attaches them to source sets and target compilations. |
+| Android | Kotlin loads a JNI bridge. The bridge links to the module's ARM64 shared library. The AAR carries both libraries and R8 rules. |
+| Desktop JVM | The JAR contains a JNI library linked against the host archive. |
+| macOS and iOS | Kotlin/Native uses C interop and links a static archive for each target. |
+| Wasm JS | The generated Kotlin code embeds the Wasm module and calls its exports through JavaScript. |
 
-## What an edit rebuilds
+The multiplatform plugin generates shared Kotlin declarations from the host header. Each target supplies its own implementation. The desktop JVM and macOS targets share the host archive.
 
-Each Blood compilation emits a binary and a C header. A body-only edit can change the binary while leaving the header and generated API unchanged. The native linker, Android packaging and Apple cinterop still need the new binary. Wasm embeds its bytecode in the generated Kotlin, so that source changes too.
+On Android, two modules can each export `probe.add`. The plugin derives the native filenames from the Kotlin namespace and Blood package. The loader and linker use those same names. Each generated Kotlin object still needs a distinct fully qualified name.
 
-The host header defines the shared Kotlin declarations. The desktop JVM bridge and macOS native target reuse the host archive. Android and Wasm generate their implementations from their own headers. Wasm headers omit the native runtime hooks. Apple targets use the shared Kotlin implementation with target-specific cinterop bindings and archives.
+## Incremental builds
 
-## Packaging and toolchains
+A change to a function body can leave the header unchanged. Gradle can then reuse the Kotlin bindings while it repackages the new binary. Wasm embeds the binary in Kotlin source, so a binary change also regenerates that source.
 
-**Android library names.** The runtime and JNI bridge share a base name derived from the generated Kotlin namespace and Blood package. A short package prefix makes native traces readable. The first 12 bytes of a SHA-256 digest of the full pair distinguish modules and keep names stable across checkouts and variants. Blood emits the final filename as the ELF SONAME. Clang links the bridge against that exact file and Kotlin loads the matching bridge. [The consumer test](../scripts/test-kmp.sh) checks each AAR and the combined APK.
-
-**NDK selection.** [The Android integration](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/Ndk.kt) reads the finalized DSL when AGP provides the first variant. All variants share the resulting NDK directory. The plugin leaves the project's version and path settings untouched.
-
-**Desktop relinking.** [LinkBloodDesktop](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/SharedBindings.kt) uses the selected JDK headers, Clang, linker, SDK metadata and deployment target as Gradle inputs. [The incremental build test](../scripts/test-desktop-link.sh) changes the JNI headers and deployment target independently and checks that the Blood archive is reused.
+Android builds read the final NDK settings after Gradle configures the module. Desktop builds track the JNI headers, Clang, linker, SDK metadata, and deployment target. If a linker input changes, Gradle can relink the JNI library without recompiling Blood.

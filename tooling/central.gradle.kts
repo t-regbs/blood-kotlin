@@ -21,7 +21,7 @@ publications.configureEach {
 
 if (providers.gradleProperty("centralRelease").orNull == "true") {
     fun releaseProperty(key: String) = providers.gradleProperty(key).orNull?.trim()?.takeIf { it.isNotEmpty() }
-        ?: throw GradleException("Set -P$key for Maven Central. See docs/central.md.")
+        ?: throw GradleException("Set -P$key when building the Maven Central bundle.")
 
     val release = releaseProperty("bloodVersion")
     require(release == version.toString() && release.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9_.-]*")) &&

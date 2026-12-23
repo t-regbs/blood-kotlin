@@ -1,133 +1,95 @@
-# Use Blood in an existing Android or KMP project
+# Add Blood to an Android or Kotlin Multiplatform project
 
-Choose one plugin per module. Use `com.timilehinaregbesola.blood` for shared Kotlin Multiplatform code and `com.timilehinaregbesola.blood.android` for an Android-only package. Both are available as `0.1.0-dev` without a checkout of blood-kotlin. This version has not been published to Maven Central.
+Use an Apple Silicon Mac with macOS 15 or later, an ARM64 JDK 17 or later, and the Apple command line tools. Install Xcode for Apple targets. Android apps need an ARM64 device or emulator with API 28 or later.
 
-Start with a working Android or KMP project on an Apple Silicon Mac running macOS 15+ with an ARM64 JDK 17 or newer and Apple command-line developer tools. Apple SDK builds require Xcode. Android builds require an ARM64 device or emulator and `minSdk` 28 or higher. Standalone KMP projects can omit Android and its SDK entirely.
+## 1. Configure the plugin repository
 
-## 1. Resolve the plugin
+Version `0.1.0-dev` is available as a ZIP. It is not on Maven Central yet.
 
-**On a Mac with the plugin installed in Maven Local**, add this repository inside your existing `pluginManagement.repositories` in `settings.gradle.kts`. Keep `google()`, `mavenCentral()` and any existing plugin repositories.
+Download the `blood-kotlin` artifact from a successful [GitHub Actions run](https://github.com/t-regbs/blood-kotlin/actions/workflows/android.yml). Extract it to `~/.local/share/blood-kotlin`. Check that this directory contains `README.md` and `repository`.
 
-```kotlin
-mavenLocal {
-    content {
-        includeGroup("com.timilehinaregbesola.blood")
-        includeGroup("com.timilehinaregbesola.blood.android")
-    }
-}
-```
-
-**From the distribution ZIP**, unpack into a directory outside your Android project.
-
-```sh
-dest="$HOME/.local/share/blood-kotlin/0.1.0-dev"
-mkdir -p "$dest"
-unzip blood-kotlin-0.1.0-dev.zip -d "$dest"
-```
-
-Add the unpacked Maven repository to `pluginManagement.repositories` instead of Maven Local.
+In `settings.gradle.kts`, add the Maven repository to the existing `pluginManagement.repositories` block. Keep your other repositories.
 
 ```kotlin
 maven {
-    url = uri("${System.getProperty("user.home")}/.local/share/blood-kotlin/0.1.0-dev/repository")
-    content {
-        includeGroup("com.timilehinaregbesola.blood")
-        includeGroup("com.timilehinaregbesola.blood.android")
-    }
+	url = uri("${System.getProperty("user.home")}/.local/share/blood-kotlin/repository")
+	content {
+		includeGroup("com.timilehinaregbesola.blood")
+		includeGroup("com.timilehinaregbesola.blood.android")
+	}
 }
 ```
 
-## 2. Choose the module that owns the native code
+If you have a checkout, you can run `./gradlew -p tooling publishToMavenLocal` and add `mavenLocal()` instead. Both plugins use the same implementation.
 
-Keep both groups in the repository filter. The new marker and the existing Android marker point at the same implementation. If the project centralizes plugin versions, put the version in the root with `apply false` and omit the version in the module.
+## 2. Choose one plugin per module
 
-**For shared KMP code**, add this line to the existing `plugins` block alongside `org.jetbrains.kotlin.multiplatform`.
+Apply the plugin in the `build.gradle.kts` of the module that contains the Blood source. Keep your existing Android and Kotlin plugins.
+
+| Where Kotlin calls Blood | Plugin ID | Blood directory |
+| --- | --- | --- |
+| Android app or library | `com.timilehinaregbesola.blood.android` | `src/main/blood` |
+| Android code in a KMP library | `com.timilehinaregbesola.blood.android` | `src/androidMain/blood` |
+| Shared KMP code | `com.timilehinaregbesola.blood` | `src/commonMain/blood` |
+
+For example, add this line to the `plugins` block for shared Kotlin code.
 
 ```kotlin
 id("com.timilehinaregbesola.blood") version "0.1.0-dev"
 ```
 
-Keep your existing targets. The plugin generates the shared Kotlin declarations and a platform implementation for each supported target. It adds no extra targets. Use any combination of the following.
+The shared plugin uses the targets your module already declares. If the project also supports other targets, put Blood in a separate module with compatible targets.
 
-| Target | Runtime and packaging |
+| Target | Requirement |
 | --- | --- |
-| Android KMP library | ARM64 Android 9+. The Android library includes the native libraries and R8 rules. |
-| `jvm()` or `jvm("desktop")` | Apple Silicon macOS 15+. The JAR contains the JNI library and loads it automatically. |
-| `macosArm64()` | macOS 15+. Kotlin/Native cinterop links the Blood static library. |
-| `iosArm64()`, `iosSimulatorArm64()` | iOS 17+ and the ARM64 simulator. Set the app deployment target accordingly. |
-| `wasmJs` | Browser or Node.js with Kotlin/Wasm support. The generated code embeds the Blood Wasm module. Use Kotlin 2.4.20+ for shared mutable byte arrays. |
+| Android | `minSdk` 28 or later and `arm64-v8a` |
+| Desktop JVM or `macosArm64()` | Apple Silicon and macOS 15 or later |
+| `iosArm64()` or `iosSimulatorArm64()` | iOS 17 or later |
+| `wasmJs` | Node.js or a browser with Kotlin/Wasm support. Use Kotlin 2.4.20 or later for mutable buffers. |
 
-For a project with additional targets such as Linux, Windows, Intel macOS, Kotlin/JS or WASI, isolate Blood in a module that declares only supported targets. The plugin reports unsupported targets at configuration time.
+For Android, these combinations have been tested.
 
-**For Android-only code**, add the following line instead. This keeps other KMP targets independent of Blood.
+| Android Gradle Plugin | Gradle | Kotlin Multiplatform | Android target in a KMP library |
+| --- | --- | --- | --- |
+| 9.4.1 | 9.7.1 | 2.4.20 | `android { minSdk = 28 }` |
+| 8.13.2 | 8.14.3 | 2.3.21 | `androidLibrary { minSdk = 28 }` or the legacy `androidTarget()` |
+
+If only a library applies Blood, set the ABI filter in the consuming app.
 
 ```kotlin
-id("com.timilehinaregbesola.blood.android") version "0.1.0-dev"
+android {
+	defaultConfig {
+		ndk { abiFilters += "arm64-v8a" }
+	}
+}
 ```
 
-| Module | Existing plugins | Blood directory |
-| --- | --- | --- |
-| Android app | `com.android.application`, with built-in Kotlin on AGP 9 or `org.jetbrains.kotlin.android` on AGP 8 | `src/main/blood` |
-| Android library | `com.android.library` with Kotlin | `src/main/blood` |
-| Android-only code in KMP | `org.jetbrains.kotlin.multiplatform` and `com.android.kotlin.multiplatform.library` | `src/androidMain/blood` |
-| Legacy KMP shared library | `org.jetbrains.kotlin.multiplatform` and `com.android.library` with `androidTarget()` | `src/androidMain/blood` |
+If the app applies Blood directly, the plugin sets this filter when none exists. Remove conflicting filters and ABI splits.
 
-## 3. Write one Blood file
+## 3. Export a function
 
-Create `src/commonMain/blood/probe.blood` for the shared plugin. For the Android-only plugin, create `probe.blood` in the directory from the table.
+Create `probe.blood` in the directory for your module.
 
 ```blood
 @export("add")
 pub fn add(a: i32, b: i32) -> i32 { a + b }
 ```
 
-The filename supplies the package name. Use a simple identifier such as `probe` or `image_filter`. Gradle creates the workspace and package manifests under the build directory.
+The filename gives the package its name. Gradle generates the manifests under the build directory. Each module supports one Blood package.
 
-Multiple Android libraries can each contain `probe.blood` and export the same function. The plugin scopes the native filenames to the generated Kotlin namespace and Blood package. Give the Kotlin objects distinct fully qualified names, as you would for any two libraries. Android-only modules use their Android namespaces automatically. For two shared KMP modules that both generate `blood.Probe`, set a different `blood { namespace.set("example.filters.blood") }` in one module.
-
-## 4. Call it from Kotlin
-
-For the shared plugin, use the generated object directly in `commonMain`.
-
-```kotlin
-import blood.Probe
-
-fun answer(): Int = Probe.add(2, 3)
-```
-
-To change the shared Kotlin package, use `blood { namespace.set("example.shared.blood") }`. The Android-only plugin uses the module namespace plus `.blood` automatically. For example, a module with namespace `example.shared` imports `example.shared.blood.Probe` in Android code.
-
-Sync once and press **Run** for your target. The call returns 5. Change only `a + b` to `a + b + 1`, then press **Run** again for 6.
-
-## What happens on the first build
-
-- Both plugins check for [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19) only when a task needs it. An explicit `blood.executable=/absolute/path/to/blood` in Gradle properties takes precedence. An invalid override fails immediately.
-- Automatic discovery checks the project's `.tools/blood/bin/blood`, the Gradle user cache, PATH, versioned and default installs under `BLOOD_HOME` and `~/.blood`, then `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. It checks `--version` and skips incompatible candidates. Run the module's `prepareBloodCompiler --info` task to see the selected path.
-- If no compatible installation is available, Gradle downloads the 116 MiB macOS ARM64 release, verifies SHA-256 before extraction and caches it under `$GRADLE_USER_HOME/blood/0.0.19` (normally `~/.gradle/blood/0.0.19`). Modules and projects share this cache. With `--offline`, a missing compiler produces a diagnostic and no download.
-- Only Wasm builds need `wasm-ld`. The plugin checks `BLOOD_WASM_LD`, PATH, Homebrew, installed Android NDKs and Kotlin/Native's LLVM tools. When the linker has a `clang` executable in the same directory, the plugin uses it to avoid incompatible LLVM bitcode. If no linker is installed, the plugin downloads and verifies [WASI SDK 27](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-27) and caches the linker in the Gradle user home. Kotlin Gradle Plugin manages its own compiler and Node tooling.
-- Android apps and libraries use the project's final `android.ndkVersion`, including the AGP default and pins set by convention plugins. Explicit `ndkPath` and local `ndk.dir` paths go through AGP. The dedicated Android KMP library plugin has no NDK version setting and uses `29.0.14206865` unless a local path is configured.
-- For a missing side-by-side NDK, the plugin asks the Android SDK's `sdkmanager` to install that revision. This requires Android SDK Command-line Tools, write access to the SDK and [accepted SDK licenses](https://developer.android.com/studio/projects/install-ndk). The plugin never accepts licenses. It skips installation with `--offline` or `android.builder.sdkDownload=false`. Use Android Studio's SDK Manager if the tools or permissions are missing.
-- The plugin selects `arm64-v8a` for an app with no ABI filters. Explicit incompatible filters and ABI splits produce an error. When only a library applies the plugin, the consuming app must limit distribution to ARM64, for example with `android { defaultConfig { ndk { abiFilters += "arm64-v8a" } } }`. The plugin leaves the app's minimum SDK unchanged.
-
-## Multi-file packages and permissions
-
-To use multiple source files or restrict FFI, replace the single file with an explicit package. Create these three files relative to the Blood directory in the table.
+For a package with several files, follow the layout below. The single file form grants the same wildcard permission for foreign functions. If you need to restrict imports, list the allowed symbols in the package manifest.
 
 ```blood
 // workspace.blood
 Workspace { members: ["."] }
-```
 
-```blood
 // package.blood
 Package {
-    name: "probe"
-    src: "src"
-    ffi: Ffi { symbols: ["*"] }
+	name: "probe"
+	src: "src"
+	ffi: Ffi { symbols: ["*"] }
 }
-```
 
-```blood
 // src/lib.blood
 namespace probe;
 
@@ -135,12 +97,41 @@ namespace probe;
 pub fn add(a: i32, b: i32) -> i32 { a + b }
 ```
 
-The single-file shorthand uses the same wildcard FFI permission, which also permits named C imports. Use a narrower prefix or exact names for packages that need a restricted FFI policy. Only `@export` functions become Kotlin methods. Scalar exports need no additional Gradle settings. For modules that use the supported borrowed mutable byte slice convention, explicitly enable `blood { mutableBuffers.add("*") }` or opt in by symbol.
+## 4. Call the generated object
 
-In shared KMP code, use a nonempty `ByteArray`. Kotlin/Native pins it for the call. The JVM and Android bridges copy it through a direct buffer. Wasm copies it between the Kotlin and Blood memories. Writes are copied back before the call returns or reports a trap. Give the function exclusive access for the duration of the call. For Android-only bindings use a direct, writable little-endian `ByteBuffer` at position zero and limit equal to capacity.
+In `commonMain`, use the shared namespace.
 
-## Tested versions
+```kotlin
+import blood.Probe
 
-The dedicated Android KMP plugin uses `kotlin { android { minSdk = 28 } }` on AGP 9.4 and `kotlin { androidLibrary { minSdk = 28 } }` on AGP 8.13. The consuming app depends on the library. Apply the Blood plugin only where Blood source lives.
+fun answer(): Int = Probe.add(2, 3)
+```
 
-The tested combinations are AGP 9.4.1 with Gradle 9.7.1 and AGP 8.13.2 with Gradle 8.14.3. KMP tests used Kotlin 2.4.20 and 2.3.21 respectively. For a project using the external Kotlin Android plugin, match the Kotlin and Java JVM targets. The AGP 8 examples use JDK 17 and Java 17 compile options.
+For the Android plugin, prefix the import with the module's Android namespace. For example, use `import example.app.blood.Probe`.
+
+Sync the project and press **Run**. The call returns `5`. You only need `@export` to expose another function.
+
+Two modules can export the same name. Give their generated objects distinct Kotlin namespaces. For a shared module, set `blood { namespace.set("example.filters.blood") }`.
+
+## Pass a mutable byte buffer
+
+The generator supports `i32`, `f32`, and functions that return no value. To pass a writable byte slice, opt in with the exported symbol in `build.gradle.kts`.
+
+```kotlin
+blood { mutableBuffers.add("fill_buffer") }
+```
+
+Use `mutableBuffers.add("*")` only if every matching pointer and length pair represents a borrowed mutable byte slice. Each function can accept one such slice. Give Blood exclusive access until the call returns.
+
+- For shared Kotlin code, pass a nonempty `ByteArray`. The bindings copy changes back even if the function traps.
+- For Android bindings, pass a writable, direct, little-endian `ByteBuffer`. Set its position to zero and its limit to its nonzero capacity.
+
+## Check the toolchain
+
+Run `./gradlew :app:prepareBloodCompiler --info` with your module path to see which compiler Gradle selected.
+
+- **Blood.** Gradle checks the project, its shared cache, `PATH`, `BLOOD_HOME`, and common install directories for Blood 0.0.19. If needed, it verifies the release checksum and installs Blood in `$GRADLE_USER_HOME/blood/0.0.19`. Set `blood.executable` in `gradle.properties` to require a specific absolute path. An invalid override fails the build.
+- **Android NDK.** Gradle respects `ndkVersion`, `ndkPath`, and local `ndk.dir` settings. The dedicated KMP Android plugin defaults to `29.0.14206865`. To let Gradle install a missing NDK, install Android SDK Command-line Tools and accept the SDK licenses. To disable installation, set `android.builder.sdkDownload=false`.
+- **Wasm.** The plugin checks `BLOOD_WASM_LD`, `PATH`, Homebrew, installed NDKs, and Kotlin/Native for a linker. It uses Clang from the same directory when available. If needed, it downloads and verifies the [WASI SDK 27 linker](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-27).
+
+Use `--offline` after the first build to reuse installed tools without downloads.

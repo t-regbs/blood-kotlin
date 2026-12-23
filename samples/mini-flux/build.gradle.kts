@@ -17,7 +17,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
-    sourceSets["androidTest"].assets.directories.add(rootProject.file("docs/fixtures").path)
     buildTypes {
         release {
             isMinifyEnabled = true

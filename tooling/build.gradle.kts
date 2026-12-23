@@ -25,7 +25,13 @@ dependencies {
 }
 
 tasks.test {
-    systemProperty("blood.functional", providers.gradleProperty("functional").getOrElse("false"))
+    val functional = providers.gradleProperty("functional").getOrElse("false").toBoolean()
+    systemProperty("blood.functional", functional)
+    if (functional) {
+        dependsOn("publishAllPublicationsToStagingRepository")
+        systemProperty("blood.repository", layout.buildDirectory.dir("repository").get().asFile.toURI())
+        systemProperty("blood.version", project.version.toString())
+    }
     val checkout = rootDir.resolve("../.tools/blood/bin/blood")
     val compiler = providers.gradleProperty("blood.executable").orNull ?: checkout.takeIf { it.canExecute() }?.canonicalPath
     if (compiler != null) systemProperty("blood.compiler", compiler)

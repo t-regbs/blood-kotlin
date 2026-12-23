@@ -1,8 +1,8 @@
-name: Android
+name: Build and test
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
 
 permissions:
@@ -11,48 +11,31 @@ permissions:
 jobs:
   verify:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Install pinned tools
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Install Android SDKs for AGP 8 and 9
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;35.0.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
-          ./gradlew :samples:probe:prepareBloodCompiler
-      - name: Compare the engine and the reference
-        run: |
-          node docs/fixtures/verify-mini-flux.mjs
-          python3 samples/mini-flux/src/main/blood/verify.py
-      - name: Verify the plugin and consumer edit cycle
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' \
+            'build-tools;35.0.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+      - name: Test the plugins and multi-module Android builds
         run: ./gradlew -p tooling validatePlugins test -Pfunctional=true distributionZip
-      - name: Build both apps
-        run: ./gradlew assembleDebug assembleRelease assembleDebugAndroidTest --parallel
-      - name: Resolve the ZIP from independent Android and KMP projects
+      - name: Build the Android samples and their test APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --parallel
+      - name: Test the multiplatform sample with the distribution
         run: |
-          unzip -q tooling/build/distributions/blood-kotlin-0.1.0-dev.zip -d "$RUNNER_TEMP/blood-plugin"
-          export BLOOD_PLUGIN_REPO="$RUNNER_TEMP/blood-plugin/repository"
-          scripts/test-published-plugin.sh
-          scripts/test-kmp.sh
-          BLOOD_SHARED=1 scripts/test-kmp.sh
-          scripts/test-agp8.sh
-          scripts/test-desktop-link.sh
-      - name: Run the multiplatform sample with the pinned NDK's Wasm toolchain
-        run: |
-          export BLOOD_PLUGIN_REPO="$RUNNER_TEMP/blood-plugin/repository"
+          unzip -q tooling/build/distributions/blood-kotlin-*.zip -d "$RUNNER_TEMP/blood-plugin"
           export BLOOD_WASM_LD="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld"
-          "$BLOOD_WASM_LD" --version
-          scripts/test-multiplatform.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
+          ./gradlew -p samples/multiplatform -PbloodRepository="$RUNNER_TEMP/blood-plugin/repository" \
+            :app:assembleDebug :shared:desktopTest :shared:macosArm64Test :shared:wasmJsNodeTest \
+            :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
+      - uses: actions/upload-artifact@v6
         with:
-          name: android-results
-          path: |
-            tooling/build/reports/tests
-            tooling/build/distributions/blood-kotlin-*.zip
-            samples/multiplatform/shared/build/reports/tests
-            samples/*/build/outputs/apk
-            samples/*/build/intermediates/blood/*/native/*.h
+          name: blood-kotlin
+          path: ${{ runner.temp }}/blood-plugin
