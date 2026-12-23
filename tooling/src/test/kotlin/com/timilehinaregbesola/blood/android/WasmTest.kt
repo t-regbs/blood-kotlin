@@ -14,7 +14,8 @@ import java.nio.file.Files
 class WasmTest {
     @get:Rule val temp = TemporaryFolder()
 
-    @Test fun explicitLinkerWinsAndInvalidOverrideNeverFallsBack() {
+    @Test
+    fun `an explicit linker takes priority and must be executable`() {
         val bin = temp.newFolder("llvm bin")
         val onPath = bin.resolve("wasm-ld").apply { createNewFile(); check(setExecutable(true)) }
         val custom = temp.newFile("lld").apply { check(setExecutable(true)) }
@@ -30,7 +31,8 @@ class WasmTest {
         assertEquals(onPath, wasmLinkerExecutable(onPath, work))
     }
 
-    @Test fun usesExecutableClangBesideTheOriginalLinkerBeforeAliasingLld() {
+    @Test
+    fun `the compiler uses Clang beside the original linker`() {
         val bin = temp.newFolder("llvm", "bin")
         val lld = bin.resolve("lld")
         val clang = bin.resolve("clang")
@@ -42,7 +44,8 @@ class WasmTest {
         assertEquals(clang, wasmClang(bin.resolve("wasm-ld")))
     }
 
-    @Test fun embeddedBindingsKeepTheExportNameAndUseKotlinTypes() {
+    @Test
+    fun `embedded bindings preserve export names and use Kotlin types`() {
         val scale = Export("scale_by", "scaleBy", listOf(Argument("n", AbiType.FLOAT)), AbiType.FLOAT)
         val ping = Export("ping", "ping", emptyList(), AbiType.UNIT)
         val source = wasmSource("sample.shared", "Math", listOf(scale, ping), byteArrayOf(0, 97, 115, 109))
@@ -53,7 +56,8 @@ class WasmTest {
         assertFalse(source.contains("blood_alloc"))
     }
 
-    @Test fun byteArrayAtAnyPositionBecomesAScopedPointerAndSize() {
+    @Test
+    fun `a byte array between scalar arguments becomes a pointer and size`() {
         val mutate = Export("mutate", "mutate", listOf(
             Argument("ptr", AbiType.INT), Argument("api", AbiType.BUFFER), Argument("size", AbiType.FLOAT)
         ), AbiType.UNIT)

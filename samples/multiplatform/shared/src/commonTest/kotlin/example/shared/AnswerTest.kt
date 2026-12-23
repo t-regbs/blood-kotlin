@@ -6,11 +6,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class AnswerTest {
-    @Test fun callsBloodAndRecoversFromATrap() {
+    @Test
+    fun `the next Blood call succeeds after division by zero`() {
         assertEquals(42, answer())
     }
 
-    @Test fun bufferFailuresLeaveTheNextCallUsable() {
+    @Test
+    fun `buffer writes recover after invalid input`() {
         assertFailsWith<IllegalArgumentException> { Probe.fillBuffer(1, ByteArray(0)) }
         assertFailsWith<IllegalStateException> { Probe.fillBuffer(1, ByteArray(1)) }
         val bytes = ByteArray(4)

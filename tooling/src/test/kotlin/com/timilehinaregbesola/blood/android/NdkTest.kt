@@ -25,7 +25,8 @@ class NdkTest {
         check(setExecutable(true))
     }
 
-    @Test fun finalizedPinsReachBothNdkTasksRegardlessOfPluginOrder() {
+    @Test
+    fun `both tasks use the final NDK version regardless of plugin order`() {
         assumeTrue(java.lang.Boolean.getBoolean("blood.functional"))
         val metadata = Properties()
         checkNotNull(javaClass.getResourceAsStream("/plugin-under-test-metadata.properties")).use { metadata.load(it) }
@@ -72,7 +73,8 @@ class NdkTest {
         }
     }
 
-    @Test fun parallelRequestsInstallOnceAndOfflineBuildReusesTheToolchain() {
+    @Test
+    fun `parallel builds install the NDK once and reuse it offline`() {
         val manager = executable("cmdline-tools/latest/bin/sdkmanager")
         val calls = AtomicInteger()
         val workers = Executors.newFixedThreadPool(2)
@@ -98,7 +100,8 @@ class NdkTest {
         ensureNdk(sdk, version, false) { error("Unexpected install") }
     }
 
-    @Test fun missingNdkDoesNotInstallOfflineAndChecksFilesAfterSdkManagerExits() {
+    @Test
+    fun `a missing NDK fails offline and after an incomplete installation`() {
         val manager = executable("cmdline-tools/19.0/bin/sdkmanager")
         val offline = assertThrows(GradleException::class.java) {
             ensureNdk(sdk, version, false) { error("Unexpected install") }

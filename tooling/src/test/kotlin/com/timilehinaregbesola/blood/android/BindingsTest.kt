@@ -18,7 +18,8 @@ class BindingsTest {
         assertTrue("Expected '$reason' in '${e.message}'", e.message.orEmpty().contains(reason))
     }
 
-    @Test fun commonBuffersUseByteArraysButJniStillUsesDirectBuffers() {
+    @Test
+    fun `shared bindings pass byte arrays to JNI through direct buffers`() {
         val api = Bindings.exports(header, "probe", "blood", probeBuffers)
         val common = commonSource("blood", "Probe", api)
         assertTrue(common.contains("public expect object Probe"))
@@ -31,7 +32,8 @@ class BindingsTest {
         assertTrue(android.c.contains("(ILjava/nio/ByteBuffer;)I"))
     }
 
-    @Test fun realArm64HeaderProducesStableKotlinAndRegisteredJni() {
+    @Test
+    fun `the ARM64 header generates stable Kotlin bindings and JNI registrations`() {
         val actual = generate()
         assertEquals(actual, generate())
         assertEquals(actual, generate(header.replace("\n", "\r\n")))
@@ -54,14 +56,16 @@ class BindingsTest {
         assertTrue(actual.c.contains("blood_last_trap_msg()"))
     }
 
-    @Test fun supportsZeroArgumentsAndVoidResults() {
+    @Test
+    fun `functions can take no arguments and return nothing`() {
         val g = generate(header.replace(scale, "extern void reset_scene(void);"))
         assertTrue(g.kotlin.contains("fun resetScene(): kotlin.Unit"))
         assertTrue(g.c.contains("\"native_reset_scene\", \"()V\""))
         assertTrue(g.c.contains("    reset_scene();\n    blood_kotlin_jni_check(bk_env, \"reset_scene\");"))
     }
 
-    @Test fun libraryAndClassNamesAreDerivedSeparately() {
+    @Test
+    fun `library names and Kotlin class names follow separate rules`() {
         val g = Bindings.generate(header, "my_probe", "example.demo.blood", probeBuffers)
         assertEquals("MyProbe", g.className)
         assertTrue(g.kotlin.contains("System.loadLibrary(\"blood_my_probe_5a4ba4a3b09c07b26e731e64_jni\")"))
@@ -69,7 +73,8 @@ class BindingsTest {
         assertTrue(g.c.contains("#include \"my_probe.h\""))
     }
 
-    @Test fun androidRuntimeAndBridgeNamesAreDisjointAcrossBindingOwners() {
+    @Test
+    fun `Android libraries and JNI bridges have unique names across modules`() {
         val packages = listOf("probe", "probe_jni", "x".repeat(80), "x".repeat(81))
         val names = listOf("example.peer", "example.shared").flatMap { ns ->
             packages.flatMap { pkg ->
@@ -81,14 +86,16 @@ class BindingsTest {
         assertTrue(names.all { it.length <= 75 && it.matches(Regex("[A-Za-z0-9_]+")) })
     }
 
-    @Test fun signatureEditChangesBothSides() {
+    @Test
+    fun `a signature change updates both Kotlin and JNI`() {
         val g = generate(header.replace("add(int32_t a, int32_t b)", "add(int32_t a, int32_t b, int32_t c)"))
         assertTrue(g.kotlin.contains("add(a: kotlin.Int, b: kotlin.Int, c: kotlin.Int)"))
         assertTrue(g.c.contains("\"native_add\", \"(III)I\""))
         assertTrue(g.c.contains("add(bk_0, bk_1, bk_2)"))
     }
 
-    @Test fun borrowsOnlyDirectWritableFullBuffers() {
+    @Test
+    fun `JNI borrows only full writable direct buffers`() {
         val g = generate()
         for (guard in listOf("data.isDirect", "!data.isReadOnly", "data.capacity() > 0",
                 "data.position() == 0", "data.limit() == data.capacity()", "java.nio.ByteOrder.LITTLE_ENDIAN")) {
@@ -99,7 +106,8 @@ class BindingsTest {
         assertTrue(g.c.contains("fill_buffer(bk_0, bk_address, (size_t)bk_size)"))
     }
 
-    @Test fun moduleBufferOptInFollowsExportsAndValidatesTheSameByteSliceShape() {
+    @Test
+    fun `module permissions cover renamed exports and still require valid byte slices`() {
         val all = setOf("*")
         assertEquals(generate(), generate(header, all))
         val renamed = header.replace("fill_buffer", "write_bytes")
@@ -112,7 +120,8 @@ class BindingsTest {
         reject(header.replace("size_t data_len", "size_t data_len, uint8_t *x_ptr, size_t x_len"), "Multiple buffers", all)
     }
 
-    @Test fun rejectsUnknownOrUnapprovedBuffers() {
+    @Test
+    fun `buffer exports require explicit approval and a valid signature`() {
         reject(header, "explicit opt-in", emptySet())
         reject(header, "absent", probeBuffers + "absent")
         reject(header, "scale", probeBuffers + "scale")
@@ -121,7 +130,8 @@ class BindingsTest {
         reject(header.replace("size_t data_len", "size_t data_len, uint8_t *x_ptr, size_t x_len"), "Multiple buffers")
     }
 
-    @Test fun rejectsUnsupportedTypesAndMalformedDeclarations() {
+    @Test
+    fun `the parser rejects unsupported types and malformed declarations`() {
         for (bad in listOf("extern double scale(float x);", "extern float scale(double x);",
                 "extern float scale(float *x);", "extern void scale();", "extern float scale(float);",
                 "extern float scale(float x, ...);", "extern float scale(float x)", "extern float scale(float x); int x;")) {
@@ -130,7 +140,8 @@ class BindingsTest {
         reject(header.replace(scale, "extern int32_t scale(int64_t x);"), "i32")
     }
 
-    @Test fun rejectsUnknownScaffoldingOrRuntimeChanges() {
+    @Test
+    fun `the parser rejects unexpected header directives and runtime hooks`() {
         reject(header.replace("#define PROBE_H", "#define WRONG"), "WRONG")
         reject(header.replace("extern const char *blood_last_trap_msg", "extern char *blood_last_trap_msg"), "blood_last_trap_msg")
         reject(header.replace(scale, "extern int32_t blood_last_trap_code(void);"), "runtime hook")
@@ -138,7 +149,8 @@ class BindingsTest {
         reject(header.replace(Regex("(?m)^extern (int32_t|float) (add|scale|fill_buffer|checked_divide)\\(.*$"), ""), "No Blood @export")
     }
 
-    @Test fun wasmUsesItsOwnHeaderWithoutNativeRuntimeHooks() {
+    @Test
+    fun `Wasm headers omit native runtime hooks`() {
         val wasm = header.substringBefore("/* Embedding runtime") + header.substring(header.lastIndexOf("#ifdef __cplusplus"))
         fun parse(source: String) = Bindings.exports(source, "probe", "blood", probeBuffers, HeaderFormat.WASM)
         assertEquals(Bindings.exports(header, "probe", "blood", probeBuffers), parse(wasm))
@@ -147,7 +159,8 @@ class BindingsTest {
         assertThrows(IllegalArgumentException::class.java) { parse(wasm.replace(scale, "extern double scale(double x);")) }
     }
 
-    @Test fun rejectsReservedOrCollidingNames() {
+    @Test
+    fun `bindings reject reserved and conflicting names`() {
         reject(header.replace(scale, "extern float checkedDivide(float x);"), "collides")
         reject(header.replace(scale, "extern float when(float x);"), "reserved")
         reject(header.replace(scale, "extern float hash_code(float x);"), "reserved")

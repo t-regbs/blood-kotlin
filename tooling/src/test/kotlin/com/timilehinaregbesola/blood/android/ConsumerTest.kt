@@ -17,7 +17,8 @@ import java.util.zip.ZipFile
 class ConsumerTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun rebuildExistingAndroidApplication() {
+    @Test
+    fun `an existing Android app rebuilds after Blood source and export changes`() {
         assumeTrue(java.lang.Boolean.getBoolean("blood.functional"))
         val compiler = System.getProperty("blood.compiler")
         val project = temporary.newFolder("Existing Android App")

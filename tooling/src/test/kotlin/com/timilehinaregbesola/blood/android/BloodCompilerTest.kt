@@ -27,14 +27,16 @@ class BloodCompilerTest {
         check(setExecutable(true))
     }
 
-    @Test fun findsVersionedOfficialInstallEvenWithEmptyPathAndDifferentDefault() {
+    @Test
+    fun `a pinned installation works without PATH when the default version differs`() {
         compiler(home.resolve(".blood/bin/blood"), "0.0.20")
         val pinned = compiler(home.resolve(".blood/toolchains/v$BLOOD_VERSION/blood"))
         assertEquals(pinned, selectCompiler(null, checkout, managed, home, "", null))
         assertFalse(managed.exists())
     }
 
-    @Test fun skipsMismatchesAndFallsBackToCustomHomeOrPath() {
+    @Test
+    fun `compiler discovery skips incompatible versions and checks BLOOD_HOME and PATH`() {
         compiler(checkout, "0.0.18")
         val old = compiler(home.resolve("old/blood"), "0.0.190")
         val correct = compiler(home.resolve("my tools/bin/blood"))
@@ -44,7 +46,8 @@ class BloodCompilerTest {
         assertEquals(correct, selectCompiler(null, checkout, managed, home, path, null))
     }
 
-    @Test fun overrideTakesPriorityAndInvalidOverridesNeverFallBack() {
+    @Test
+    fun `an explicit compiler path takes priority and must be valid`() {
         compiler(checkout)
         val explicit = compiler(home.resolve("explicit/blood"))
         assertEquals(explicit, selectCompiler(explicit.path, checkout, managed, home, "", null))
@@ -57,7 +60,8 @@ class BloodCompilerTest {
         }
     }
 
-    @Test fun cacheIsReusedOnlyWhenCompleteAndCompatible() {
+    @Test
+    fun `the cache must contain a compatible compiler and standard library`() {
         val shell = compiler(home.resolve("path/blood"))
         compiler(managed)
         assertEquals(shell, selectCompiler(null, checkout, managed, home, shell.parent, null))
@@ -79,7 +83,8 @@ class BloodCompilerTest {
         }
     }
 
-    @Test fun mismatchedCompilerIsRejectedBeforePublishingTheCache() {
+    @Test
+    fun `a mismatched compiler never enters the cache`() {
         val error = assertThrows(GradleException::class.java) { install(version = "0.0.18") }
         assertTrue(error.message.orEmpty().contains("0.0.18"))
         assertFalse(home.resolve("bin").exists())
@@ -87,7 +92,8 @@ class BloodCompilerTest {
         assertTrue(home.resolve("bin/blood").canExecute())
     }
 
-    @Test fun twoBuildsShareOneDownloadAndCanThenWorkOffline() {
+    @Test
+    fun `concurrent builds share one compiler download and can then run offline`() {
         assertThrows(GradleException::class.java) { install(offline = true) }
         assertEquals(0, downloads.get())
         val pool = Executors.newFixedThreadPool(2)
@@ -101,7 +107,8 @@ class BloodCompilerTest {
         assertTrue(home.resolve("bin/blood").canExecute())
     }
 
-    @Test fun corruptDownloadNeverReachesExtractor() {
+    @Test
+    fun `the installer rejects corrupt downloads before extraction`() {
         val error = assertThrows(GradleException::class.java) {
             installCompiler(home, false, sha256OfAbc, { it.writeText("corrupt") }) { _, _ ->
                 error("Unpacked an unverified archive")
@@ -112,7 +119,8 @@ class BloodCompilerTest {
         assertTrue(home.listFiles().orEmpty().none(File::isDirectory))
     }
 
-    @Test fun interruptedExtractionDoesNotPoisonNextBuild() {
+    @Test
+    fun `the next build recovers from an interrupted extraction`() {
         assertThrows(IOException::class.java) {
             installCompiler(home, false, sha256OfAbc, { it.writeText("abc") }) { _, bin ->
                 bin.resolve("blood").writeText("partial")
