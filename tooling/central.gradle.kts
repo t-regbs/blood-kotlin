@@ -4,11 +4,25 @@ import org.gradle.plugins.signing.SigningExtension
 
 val publishing = extensions.getByType<PublishingExtension>()
 val publications = publishing.publications.withType<MavenPublication>()
+val repositoryUrl = "https://github.com/t-regbs/blood-kotlin"
 publications.configureEach {
     val marker = name.endsWith("PluginMarkerMaven")
     pom {
         name.set(if (marker) "Blood Gradle plugin marker" else "Blood Kotlin Gradle plugin")
         description.set("Compile Blood and generate Kotlin bindings for Android and Kotlin Multiplatform.")
+        url.set(repositoryUrl)
+        licenses {
+            license {
+                name.set("Apache License, Version 2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                distribution.set("repo")
+            }
+        }
+        scm {
+            url.set(repositoryUrl)
+            connection.set("scm:git:$repositoryUrl.git")
+            developerConnection.set("scm:git:$repositoryUrl.git")
+        }
         developers {
             developer {
                 id.set("t-regbs")
@@ -19,44 +33,26 @@ publications.configureEach {
     }
 }
 
-if (providers.gradleProperty("centralRelease").orNull == "true") {
-    fun releaseProperty(key: String) = providers.gradleProperty(key).orNull?.trim()?.takeIf { it.isNotEmpty() }
-        ?: throw GradleException("Set -P$key when building the Maven Central bundle.")
+tasks.withType<Jar>().configureEach {
+    from("../LICENSE") { into("META-INF") }
+}
 
-    val release = releaseProperty("bloodVersion")
-    require(release == version.toString() && release.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9_.-]*")) &&
+if (providers.gradleProperty("centralRelease").orNull == "true") {
+    val release = version.toString()
+    require(release.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9_.-]*")) &&
         !release.endsWith("-SNAPSHOT", ignoreCase = true)) { "Set bloodVersion to a Maven release version." }
-    val repo = releaseProperty("bloodRepositoryUrl").trimEnd('/')
-    val licenseName = releaseProperty("bloodLicenseName")
-    val licenseUrl = releaseProperty("bloodLicenseUrl")
-    for (value in listOf(repo, licenseUrl)) {
-        val link = java.net.URI(value)
-        require(link.scheme == "https" && link.host != null && link.userInfo == null) {
-            "Use HTTPS repository and license URLs without credentials."
-        }
-    }
 
     extensions.configure<JavaPluginExtension> { withSourcesJar() }
     val docsJar = tasks.register<Jar>("centralDocsJar") {
         archiveClassifier.set("javadoc")
-        from("../README.md", "../docs/installation.md")
+        from("../README.md")
+        from("../docs") {
+            include("*.md")
+            into("docs")
+        }
     }
     publications.configureEach {
         if (name == "pluginMaven") artifact(docsJar)
-        pom {
-            url.set(repo)
-            licenses {
-                license {
-                    name.set(licenseName)
-                    url.set(licenseUrl)
-                }
-            }
-            scm {
-                url.set(repo)
-                connection.set("scm:git:$repo.git")
-                developerConnection.set("scm:git:$repo.git")
-            }
-        }
     }
     pluginManager.apply("signing")
     extensions.configure<SigningExtension> {

@@ -64,6 +64,7 @@ tasks.register<Zip>("distributionZip") {
         into("repository")
     }
     from("../docs/installation.md") { rename { "README.md" } }
+    from("../LICENSE")
 }
 publishing {
     repositories {
