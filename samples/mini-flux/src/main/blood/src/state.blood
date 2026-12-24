@@ -1,0 +1,176 @@
+namespace flux
+
+@inline
+priv fn word(f: [u8], at: u64) -> u64 {
+    std.bytes.load_u32_le(f, at).to_u64()
+}
+@inline
+priv fn put(mut f: [u8], at: u64, value: u64) {
+    std.bytes.store_u32_le_slice(mut f, at, value.to_u32())
+}
+@inline
+priv fn read(f: [u8], at: u64) -> f64 {
+    std.f32.from_bits(std.bytes.load_u32_le(f, at)).to_f64()
+}
+@inline
+priv fn write(mut f: [u8], at: u64, value: f64) {
+    std.bytes.store_u32_le_slice(mut f, at, value.to_f32().to_bits())
+}
+@inline
+priv fn square(x: f64) -> f64 { x * x }
+
+priv fn random(mut seed: u64) -> f64 {
+    seed = (1664525 * seed + 1013904223) & 0xffffffff
+    seed.to_f64() / 4294967296.0
+}
+
+priv fn signed(mut seed: u64) -> f64 { 2.0 * random(mut seed) - 1.0 }
+
+@derive(Copy)
+priv struct Point { x: f64, y: f64, z: f64 }
+
+priv fn spine(s: f64, t: f64) -> Point {
+    let c = s - 0.5
+    let phase = 0.85 * t
+    let x = c * (108.0 + 23.0 * (phase * 1.3).cos()) + 6.0 * (s * 6.0 + phase).sin() - 4.0 * (phase * 1.7 + s * 4.0).cos()
+    let y = -20.0 * c + 16.2 * (std.f64.TAU * s - 0.48 + phase).sin() + 7.7 * (2.0 * std.f64.TAU * s + 0.1 - phase * 1.15).cos() + 6.3 * (0.83 * t - 3.0 * s).sin()
+    let z = 8.0 * (6.4 * s + phase * 0.84).sin() + 2.4 * (1.5 * t + 9.0 * s).cos()
+    Point { x: x.to_f32().to_f64(), y: y.to_f32().to_f64(), z: z.to_f32().to_f64() }
+}
+
+priv const STATE: u64 = 9437184
+priv const MIST: u64 = STATE + 16384
+priv const PARTICLES: u64 = 10485760
+priv const STRIDE: u64 = 80
+priv const BODY: u64 = 973
+priv const COUNT: u64 = 1011
+priv const BEADS: u64 = 217
+priv const GRID: u64 = 11534336
+priv const PAIRS: u64 = 12582912
+priv const FIELD: u64 = 13631488
+priv const IDS: u64 = 17825792
+priv const SPANS: u64 = 22020096
+
+priv const VELOCITY: u64 = 12
+priv const DENSITY: u64 = 24
+priv const NEAR_DENSITY: u64 = 28
+priv const TARGET_PARAMETER: u64 = 32
+priv const DISPLACEMENT: u64 = 36
+priv const OLD_POSITION: u64 = 48
+priv const NEXT_LOWER_IN_CELL: u64 = 60
+priv const CELL_INDEX: u64 = 64
+priv const GRIP_WEIGHT: u64 = 68
+
+priv const X_LIMIT: f64 = 86.0
+priv const Y_LIMIT: f64 = 51.0
+priv const Z_LIMIT: f64 = 29.0
+
+@inline
+priv fn particle(i: u64) -> u64 { PARTICLES + STRIDE * i }
+
+@inline
+priv fn read64(f: [u8], at: u64) -> f64 {
+    std.f64.from_bits(std.bytes.load_u64_le(f, at))
+}
+@inline
+priv fn write64(mut f: [u8], at: u64, value: f64) {
+    std.bytes.store_u64_le_slice(mut f, at, value.to_bits())
+}
+
+priv fn add_particle(mut f: [u8], mut seed: u64, i: u64, x: f64, y: f64, z: f64, tag: f64) {
+    let p = particle(i)
+    write(mut f, p, x)
+    write(mut f, p + 4, y)
+    write(mut f, p + 8, z)
+    write(mut f, p + VELOCITY, 0.025 * signed(mut seed))
+    write(mut f, p + VELOCITY + 4, 0.025 * signed(mut seed))
+    write(mut f, p + VELOCITY + 8, 0.025 * signed(mut seed))
+    write(mut f, p + TARGET_PARAMETER, tag)
+    write(mut f, p + GRIP_WEIGHT, 0.0)
+}
+
+priv fn seed_drop(mut f: [u8]) -> bool {
+    let seed: u64 = 7265
+    let n: u64 = 0
+    for k in 0u64..33u64 {
+        let s = k.to_f64() / 32.0
+        let p = spine(s, 0.0)
+        let taper = 1.0f64.min(((k.to_f64() + 0.3) / 3.0).sqrt()).min(((32.35 - k.to_f64()) / 2.0).sqrt())
+        let radius = (3.0 + 16.4 * (-square(s - 0.223) / 0.026).exp() + 11.0 * (-square(s - 0.786) / 0.022).exp() + 6.7 * (-square(s - 0.961) / 0.0025).exp()) * taper
+        for j in 0u64..13u64 {
+            for l in 0u64..13u64 {
+                let u = (j.to_f64() - 6.0 + 0.5 * (k % 2).to_f64() + signed(mut seed) * 0.15) * 3.58
+                let stagger = if j % 2 == 0 { 0.0 } else if j < 6 { -0.5 } else { 0.5 }
+                let v = (l.to_f64() - 6.0 + stagger + signed(mut seed) * 0.15) * 3.58
+                if u * u + v * v * 1.16 < radius * radius {
+                    if n >= BODY { return false }
+                    let x = p.x + signed(mut seed) * 0.5
+                    add_particle(mut f, mut seed, n, x, p.y + u, p.z + v, s)
+                    n += 1
+                }
+            }
+        }
+    }
+    if n != BODY { return false }
+    for j in 0u64..9u64 {
+        let a = j.to_f64() * 2.4 + 0.28
+        let cluster = 1u64 + (square(random(mut seed)) * 9.0).floor().to_u64()
+        for k in 0u64..cluster {
+            if n >= COUNT { return false }
+            let r = if k == 0 { 0.1 } else { 2.55 }
+            let x = 66.0 * a.cos() + r * (k.to_f64() * 2.4).cos()
+            let y = 34.0 * a.sin() - 3.0 + r * (k.to_f64() * 2.4).sin()
+            let z = 11.0 * (a * 2.1).sin() + signed(mut seed) * 1.8
+            add_particle(mut f, mut seed, n, x, y, z, a)
+            n += 1
+        }
+    }
+    if n != COUNT { return false }
+    for i in 0u64..BEADS {
+        let p = MIST + 88 * i
+        let a = random(mut seed) * std.f64.TAU
+        let rad = 0.52 + random(mut seed) * 0.67
+        let size = random(mut seed)
+        let r = if i < 15 { 0.68 + 1.25 * square(size) } else { 0.075 + 0.32 * size * size * size }
+        let phase = random(mut seed) * 6.28
+        let speed = (0.073 + random(mut seed) * 0.12) * (if i % 3 == 0 { -1.0 } else { 1.0 })
+        write64(mut f, p + 48, a)
+        write64(mut f, p + 56, rad)
+        write64(mut f, p + 64, r)
+        write64(mut f, p + 72, phase)
+        write64(mut f, p + 80, speed)
+    }
+    put(mut f, STATE, seed)
+    drift(mut f, 0.0, true, false, false, 0.0, 0.0)
+    true
+}
+
+priv fn drift(mut f: [u8], t: f64, init: bool, held: bool, splash: bool, hx: f64, hy: f64) {
+    for i in 0u64..BEADS {
+        let p = MIST + 88 * i
+        let angle = read64(f, p + 48)
+        let rad = read64(f, p + 56)
+        let a = angle + t * read64(f, p + 80)
+        let b = read64(f, p + 72) + t * 0.56
+        let tx = 71.0 * rad * a.cos() + 3.9 * b.sin()
+        let ty = 42.0 * rad * a.sin() - 5.0 * (1.3 * b).cos()
+        let tz = 17.0 * (b + angle).sin()
+        let x = if init { tx } else { read64(f, p) }
+        let y = if init { ty } else { read64(f, p + 8) }
+        let z = if init { tz } else { read64(f, p + 16) }
+        let dx = x - hx
+        let dy = y - hy
+        let d2 = dx * dx + dy * dy
+        let k = if held && d2 < 950.0 { 0.003 } else { 0.0 }
+        let impulse = if splash { 2.3 / (1.0 + d2.sqrt()) } else { 0.0 }
+        let vx = if init { 0.0 } else { 0.943 * read64(f, p + 24) + 0.0027 * (tx - x) + dx * (impulse - k) }
+        let vy = if init { 0.0 } else { 0.943 * read64(f, p + 32) + 0.0027 * (ty - y) + dy * (impulse - k) }
+        let vz = if init { 0.0 } else { 0.943 * read64(f, p + 40) + 0.0027 * (tz - z) }
+        write64(mut f, p, x + vx)
+        write64(mut f, p + 8, y + vy)
+        write64(mut f, p + 16, z + vz)
+        write64(mut f, p + 24, vx)
+        write64(mut f, p + 32, vy)
+        write64(mut f, p + 40, vz)
+    }
+}

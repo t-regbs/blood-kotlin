@@ -1,0 +1,98 @@
+namespace flux
+
+priv fn nearest(f: [u8], x: f64, y: f64, depth_weight: f64) -> u64 {
+    let best = std.f64.INFINITY
+    let selected = PARTICLES
+    for i in 0u64..BODY {
+        let p = particle(i)
+        let score = square(x - read(f, p)) + square(y - read(f, p + 4)) + depth_weight * square(15.0 - read(f, p + 8))
+        if score < best {
+            best = score
+            selected = p
+        }
+    }
+    selected
+}
+
+priv fn grab(mut f: [u8], x: f64, y: f64) {
+    let pick = nearest(f, x, y, 0.42)
+    let sx = read(f, pick)
+    let sy = read(f, pick + 4)
+    let sz = read(f, pick + 8)
+    write(mut f, STATE + 44, sx)
+    write(mut f, STATE + 48, sy)
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        let d2 = square(read(f, p) - sx) + square(read(f, p + 4) - sy) + square(read(f, p + 8) - sz)
+        write(mut f, p + GRIP_WEIGHT, (-d2 / 37.0).exp())
+    }
+}
+
+priv fn burst(mut f: [u8], x: f64, y: f64) {
+    let pick = nearest(f, x, y, 0.0)
+    let sx = read(f, pick)
+    let sy = read(f, pick + 4)
+    let seed = word(f, STATE)
+    write64(mut f, STATE + 16, 1.0)
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        let dx = read(f, p) - sx
+        let dy = read(f, p + 4) - sy
+        let dz = read(f, p + 8) * 0.44
+        let r = (dx * dx + dy * dy + dz * dz + 0.25).sqrt()
+        let kick = (1.25 + 0.85 * (1.0 + (6.0 * dy.atan2(dx) + 1.4).cos()) + 0.07 * random(mut seed)) * (-r * r / 1530.0).exp() / r
+        let vx = (read(f, p + VELOCITY) + (dx - 0.27 * dy) * kick).to_f32().to_f64()
+        let vy = (read(f, p + VELOCITY + 4) + (dy + 0.27 * dx) * kick).to_f32().to_f64()
+        let vz = read(f, p + VELOCITY + 8) + dz * kick
+        if i % 13 == 7 && r < 45.0 {
+            vx += signed(mut seed) * 3.85
+            vy += signed(mut seed) * 3.85
+        }
+        write(mut f, p + VELOCITY, vx)
+        write(mut f, p + VELOCITY + 4, vy)
+        write(mut f, p + VELOCITY + 8, vz)
+    }
+    put(mut f, STATE, seed)
+}
+
+priv fn live_event(mut f: [u8], event: u64) {
+    let x = read(f, 20).clamp(-92.0, 92.0)
+    let y = read(f, 24).clamp(-57.0, 57.0)
+    if event == 1 || event == 2 {
+        if event == 1 || word(f, STATE + 24) == 0 { grab(mut f, x, y) }
+        put(mut f, STATE + 24, 1)
+        write(mut f, STATE + 28, x)
+        write(mut f, STATE + 32, y)
+        let vx = read(f, 28).clamp(-4.0, 4.0)
+        let vy = read(f, 32).clamp(-4.0, 4.0)
+        write(mut f, STATE + 36, vx)
+        write(mut f, STATE + 40, vy)
+    } else if event != 0 {
+        put(mut f, STATE + 24, 0)
+        if event == 4 { burst(mut f, x, y) }
+        if event == 6 { burst(mut f, 0.0, 0.0) }
+    }
+}
+
+@derive(Copy)
+priv struct Grip { x: f64, y: f64, vx: f64, vy: f64, held: bool }
+
+priv fn motion(mut f: [u8], mode: u64, elapsed: f64) -> Grip {
+    if mode == 1 || mode == 2 {
+        let duration = if mode == 1 { 1.3 } else { 0.46 }
+        let u = elapsed / duration
+        if elapsed < 0.019 { grab(mut f, -30.0, -5.0) }
+        if u < 1.0 {
+            let a = u * u * (3.0 - 2.0 * u)
+            let arc = (std.f64.PI * a).sin()
+            let sx = read(f, STATE + 44)
+            let sy = read(f, STATE + 48)
+            return Grip { x: sx + (-69.0 - sx) * a + 34.0 * arc, y: sy + (-21.0 - sy) * a - 28.0 * arc, vx: 0.0, vy: 0.0, held: true }
+        }
+    }
+    let vx = read(f, STATE + 36) * 0.79
+    let vy = read(f, STATE + 40) * 0.79
+    write(mut f, STATE + 36, vx)
+    write(mut f, STATE + 40, vy)
+    Grip { x: read(f, STATE + 28), y: read(f, STATE + 32), vx, vy, held: word(f, STATE + 24) == 1 }
+}

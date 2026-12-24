@@ -1,0 +1,5 @@
+Package {
+    name: "flux"
+    src: "src"
+    ffi: Ffi { symbols: ["*"] }
+}

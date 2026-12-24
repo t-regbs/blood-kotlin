@@ -1,0 +1,152 @@
+namespace flux
+
+priv const RANGE: f64 = 7.8
+priv const VISCOSITY: f64 = 0.033
+
+priv fn predict(mut f: [u8], t: f64, hand: Grip, bounce: f64, tilt_x: f64, tilt_y: f64) {
+    for i in GRID..(GRID + 8400 * 4) { f[i] = 0 }
+    let guide = (if hand.held { 0.00134 } else { 0.00165 }) * (1.0 - 0.8 * bounce)
+    let drag = if hand.held { 0.973 } else { 0.978 }
+    let last: f64 = -1.0
+    let target = Point { x: 0.0, y: 0.0, z: 0.0 }
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        let s = read(f, p + TARGET_PARAMETER)
+        if i >= BODY {
+            let a = s + t * 0.146
+            target.x = 65.0 * a.cos() + 3.6 * (s * 2.0 + t).cos()
+            target.y = 36.0 * a.sin() + 3.1 * (s - t).cos()
+            target.z = 14.0 * (2.0 * a - 0.41 * t).sin()
+        } else if last != s {
+            target = spine(s, t)
+            last = s
+        }
+        let k = if i < BODY { guide } else { 0.00135 }
+        let x = read(f, p)
+        let y = read(f, p + 4)
+        let z = read(f, p + 8)
+        let dx = hand.x - x
+        let dy = hand.y - y
+        let pull = if hand.held { 0.084 * read(f, p + GRIP_WEIGHT) + 0.003 / square(1.0 + (dx * dx + dy * dy) / 250.0) } else { 0.0 }
+        let vx = read(f, p + VELOCITY) * drag + (target.x - x) * k + (dx + hand.vx * 2.2) * pull + 0.0024 * (0.157 * y + t).sin() + tilt_x * 0.032
+        let vy = read(f, p + VELOCITY + 4) * drag + (target.y - y) * k + (dy + hand.vy * 2.2) * pull + 0.0026 * (0.106 * x - 0.72 * t).cos() + tilt_y * 0.032
+        let vz = read(f, p + VELOCITY + 8) * drag + (target.z - z) * k * 1.38 - z * pull * 0.4
+        write(mut f, p + VELOCITY, vx)
+        write(mut f, p + VELOCITY + 4, vy)
+        write(mut f, p + VELOCITY + 8, vz)
+        write(mut f, p + OLD_POSITION, x)
+        write(mut f, p + OLD_POSITION + 4, y)
+        write(mut f, p + OLD_POSITION + 8, z)
+        write(mut f, p, x + vx.to_f32().to_f64().clamp(-3.0, 3.0))
+        write(mut f, p + 4, y + vy.to_f32().to_f64().clamp(-3.0, 3.0))
+        write(mut f, p + 8, z + vz.to_f32().to_f64().clamp(-2.0, 2.0))
+        write(mut f, p + DENSITY, 0.0)
+        write(mut f, p + NEAR_DENSITY, 0.0)
+        write(mut f, p + DISPLACEMENT, 0.0)
+        write(mut f, p + DISPLACEMENT + 4, 0.0)
+        write(mut f, p + DISPLACEMENT + 8, 0.0)
+        let gx = ((read(f, p) + 106.0) / RANGE).to_u64()
+        let gy = ((read(f, p + 4) + 76.0) / RANGE).to_u64()
+        let gz = ((read(f, p + 8) + 54.0) / RANGE).to_u64()
+        let cell = gx + 28 * gy + 560 * gz
+        let cell_head = GRID + cell * 4
+        put(mut f, p + NEXT_LOWER_IN_CELL, word(f, cell_head))
+        put(mut f, p + CELL_INDEX, cell)
+        put(mut f, cell_head, p)
+    }
+}
+
+@inline
+priv fn accumulate(mut f: [u8], at: u64, amount: f64) {
+    let sum = read(f, at) + amount
+    write(mut f, at, sum)
+}
+
+priv fn density(mut f: [u8]) -> u64 {
+    let pairs: u64 = 0
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        let origin = word(f, p + CELL_INDEX) - 589
+        let x = read(f, p)
+        let y = read(f, p + 4)
+        let z = read(f, p + 8)
+        for a in 0u64..3u64 {
+            for b in 0u64..3u64 {
+                for c in 0u64..3u64 {
+                    let cell = origin + a * 560 + b * 28 + c
+                    let neighbor = word(f, GRID + cell * 4)
+                    while neighbor > p {
+                        let d2 = square(x - read(f, neighbor)) + square(y - read(f, neighbor + 4)) + square(z - read(f, neighbor + 8))
+                        if d2 < RANGE * RANGE {
+                            if pairs >= 72000 { return 72001 }
+                            let q = 1.0 - d2.sqrt() / RANGE
+                            let d = q * q
+                            accumulate(mut f, p + DENSITY, d)
+                            accumulate(mut f, neighbor + DENSITY, d)
+                            accumulate(mut f, p + NEAR_DENSITY, d * q)
+                            accumulate(mut f, neighbor + NEAR_DENSITY, d * q)
+                            let pair = PAIRS + pairs * 12
+                            put(mut f, pair, p)
+                            put(mut f, pair + 4, neighbor)
+                            write(mut f, pair + 8, q)
+                            pairs += 1
+                        }
+                        neighbor = word(f, neighbor + NEXT_LOWER_IN_CELL)
+                    }
+                }
+            }
+        }
+    }
+    pairs
+}
+
+priv fn relax(mut f: [u8], pairs: u64, bounce: f64) {
+    for m in 0u64..pairs {
+        let pair = PAIRS + m * 12
+        let i = word(f, pair)
+        let j = word(f, pair + 4)
+        let q = read(f, pair + 8)
+        let pressure = 0.067 * (read(f, i + DENSITY) + read(f, j + DENSITY) - 7.4) + 0.197 * q * (read(f, i + NEAR_DENSITY) + read(f, j + NEAR_DENSITY))
+        let push = (pressure * q).clamp(-0.13, 0.34) / (RANGE * (1.0 - q)).max(0.01)
+        let mu = VISCOSITY * q * (1.0 - 0.67 * bounce)
+        for axis in 0u64..3u64 {
+            let a = i + axis * 4
+            let b = j + axis * 4
+            let delta = (read(f, a) - read(f, b)) * push + (read(f, b + VELOCITY) - read(f, a + VELOCITY)) * mu
+            accumulate(mut f, a + DISPLACEMENT, delta)
+            accumulate(mut f, b + DISPLACEMENT, -delta)
+        }
+    }
+}
+
+@inline
+priv fn finish_axis(mut f: [u8], p: u64, limit: f64, rebound: f64) {
+    let x = (read(f, p) + read(f, p + DISPLACEMENT)).clamp(-limit, limit).to_f32().to_f64()
+    let velocity = (x - read(f, p + OLD_POSITION)) * (if x.abs() >= limit - 0.01 { rebound } else { 1.0 })
+    write(mut f, p, x)
+    write(mut f, p + VELOCITY, velocity)
+}
+
+priv fn tick(mut f: [u8], mode: u64) -> bool {
+    let t = read64(f, STATE + 8) + 1.0 / 60.0
+    let start = read64(f, STATE + 56)
+    write64(mut f, STATE + 8, t)
+    let hand = motion(mut f, mode, t - start)
+    let impulse = read64(f, STATE + 16)
+    drift(mut f, t, false, hand.held, impulse == 1.0, hand.x, hand.y)
+    let bounce = impulse * 0.954
+    write64(mut f, STATE + 16, bounce)
+    let tilt_x = if mode == 0 { read(f, 36).clamp(-1.0, 1.0) } else { 0.0 }
+    let tilt_y = if mode == 0 { read(f, 40).clamp(-1.0, 1.0) } else { 0.0 }
+    predict(mut f, t, hand, bounce, tilt_x, tilt_y)
+    let pairs = density(mut f)
+    if pairs > 72000 { return false }
+    relax(mut f, pairs, bounce)
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        finish_axis(mut f, p, X_LIMIT, -0.48)
+        finish_axis(mut f, p + 4, Y_LIMIT, -0.46)
+        finish_axis(mut f, p + 8, Z_LIMIT, -0.4)
+    }
+    true
+}

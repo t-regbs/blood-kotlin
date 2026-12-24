@@ -1,0 +1,215 @@
+namespace flux
+
+priv const U: u64 = 144
+priv const V: u64 = 94
+priv const D: u64 = 58
+priv const SLICE: u64 = U * V
+priv const UNIT: f64 = 1.39
+priv const MAX_SPLAT_RADIUS: f64 = 8.99
+priv const SPLAT_WIDTH: u64 = 16
+priv const LEVEL: f64 = 4.12
+priv const VERTICES: u64 = 256
+priv const INDICES: u64 = 4194304
+priv const SPHERES: u64 = 8388608
+
+priv fn splat(mut f: [u8], cx: f64, cy: f64, cz: f64, radius: f64, amplitude: f64) {
+    let inv = 1.0 / (radius * radius)
+    let z0 = (cz - radius).ceil().max(1.0).to_u64()
+    let z1 = (cz + radius).floor().min(56.0).to_u64()
+    let y0 = (cy - radius).ceil().max(1.0).to_u64()
+    let y1 = (cy + radius).floor().min(92.0).to_u64()
+    let left_cells = (MAX_SPLAT_RADIUS / UNIT).floor().to_u64()
+    let last_center = U - SPLAT_WIDTH + left_cells
+    let start = cx.floor().clamp(left_cells.to_f64(), last_center.to_f64()).to_u64() - left_cells
+    let end = start + SPLAT_WIDTH - 1
+    let inv4 = std.simd.f32x4.splat(inv.to_f32())
+    let amp4 = std.simd.f32x4.splat(amplitude.to_f32())
+    let x0 = std.simd.f32x4.splat((start.to_f64() - cx).to_f32()) + std.simd.f32x4.from_array([0.0, 1.0, 2.0, 3.0])
+    let x1 = x0 + std.simd.f32x4.splat(4.0)
+    let x2 = x0 + std.simd.f32x4.splat(8.0)
+    let x3 = x0 + std.simd.f32x4.splat(12.0)
+    let a = x0 * x0 * inv4
+    let b = x1 * x1 * inv4
+    let c = x2 * x2 * inv4
+    let d = x3 * x3 * inv4
+    for k in z0..=z1 {
+        let kk = 1.0 - square(k.to_f64() - cz) * inv
+        for j in y0..=y1 {
+            let level = kk - square(j.to_f64() - cy) * inv
+            if level <= 0.0 { continue }
+            let row = k * V + j
+            let at = SPANS + row * 8
+            if word(f, at) > start { put(mut f, at, start) }
+            if word(f, at + 4) < end { put(mut f, at + 4, end) }
+            let level4 = std.simd.f32x4.splat(level.to_f32())
+            let offset = FIELD + (row * U + start) * 4
+            add_four(mut f, offset, level4 - a, amp4)
+            add_four(mut f, offset + 16, level4 - b, amp4)
+            add_four(mut f, offset + 32, level4 - c, amp4)
+            add_four(mut f, offset + 48, level4 - d, amp4)
+        }
+    }
+}
+
+@inline(always)
+priv fn add_four(mut f: [u8], at: u64, weight: simd<f32, 4>, amplitude: simd<f32, 4>) {
+    let q = std.simd.f32x4.max(weight, std.simd.f32x4.splat(0.0))
+    let sum = std.simd.f32x4.load(f, at) + q * q * q * amplitude
+    std.simd.f32x4.store(sum, mut f, at)
+}
+
+priv fn sphere(mut f: [u8], n: u64, x: f64, y: f64, z: f64, radius: f64) {
+    let at = SPHERES + n * 16
+    write(mut f, at, x)
+    write(mut f, at + 4, y)
+    write(mut f, at + 8, z)
+    write(mut f, at + 12, radius)
+}
+
+priv fn field(mut f: [u8]) -> u64 {
+    for i in FIELD..(FIELD + SLICE * D * 4) { f[i] = 0 }
+    for row in 0u64..(V * D) {
+        put(mut f, SPANS + row * 8, U)
+        put(mut f, SPANS + row * 8 + 4, 0)
+    }
+    let beads: u64 = 0
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        let d = read(f, p + DENSITY)
+        let x = read(f, p)
+        let y = read(f, p + 4)
+        let z = read(f, p + 8)
+        if d < 0.215 {
+            sphere(mut f, beads, x, y, z, 2.18)
+            beads += 1
+        } else {
+            let e = 1.0 - (d / 1.58).min(1.0)
+            let radius = (MAX_SPLAT_RADIUS - 3.58 * e * e) / UNIT
+            let amp = 1.0 + 6.24 * e.pow(2.65)
+            splat(mut f, x / UNIT + 72.0, y / UNIT + 47.0, z / UNIT + 29.0, radius, amp)
+        }
+    }
+    for i in 0u64..BEADS {
+        let p = MIST + 88 * i
+        let x = read64(f, p)
+        let y = read64(f, p + 8)
+        let z = read64(f, p + 16)
+        let r = read64(f, p + 64)
+        sphere(mut f, beads, x, y, z, r)
+        beads += 1
+    }
+    beads
+}
+
+priv fn quad(mut f: [u8], mut count: u64, id: u64, p: u64, u: u64, v: u64) -> bool {
+    if count > 960000 - 6 { return false }
+    let b = word(f, IDS + (p - u) * 4)
+    let c = word(f, IDS + (p - u - v) * 4)
+    let d = word(f, IDS + (p - v) * 4)
+    if b >= id || c >= id || d >= id { return false }
+    let out = INDICES + count * 4
+    put(mut f, out, id)
+    put(mut f, out + 4, b)
+    put(mut f, out + 8, c)
+    put(mut f, out + 12, id)
+    put(mut f, out + 16, c)
+    put(mut f, out + 20, d)
+    count += 6
+    true
+}
+
+@inline
+priv fn corner(m: u64) -> u64 {
+    (m & 1) + ((m >> 1) & 1) * U + ((m >> 2) & 1) * SLICE
+}
+
+@inline
+priv fn mean_crossing(values: [f64]) -> Point {
+    let local_x: f64 = 0.0
+    let local_y: f64 = 0.0
+    let local_z: f64 = 0.0
+    let crossings: f64 = 0.0
+    for m in 0u64..8u64 {
+        for dim in 0u64..3u64 {
+            let axis = 1u64 << dim
+            if (m & axis) != 0 { continue }
+            let other_corner = m + axis
+            if (values[m] > 0.0) == (values[other_corner] > 0.0) { continue }
+            let fraction = values[m] / (values[m] - values[other_corner])
+            local_x += (m & 1).to_f64() + (if axis == 1 { fraction } else { 0.0 })
+            local_y += ((m >> 1) & 1).to_f64() + (if axis == 2 { fraction } else { 0.0 })
+            local_z += ((m >> 2) & 1).to_f64() + (if axis == 4 { fraction } else { 0.0 })
+            crossings += 1.0
+        }
+    }
+    Point { x: local_x / crossings, y: local_y / crossings, z: local_z / crossings }
+}
+
+priv fn vertex(mut f: [u8], id: u64, p: u64, i: u64, j: u64, k: u64, values: [f64]) {
+    let local = mean_crossing(values)
+    let negative_gradient_x: f64 = 0.0
+    let negative_gradient_y: f64 = 0.0
+    let negative_gradient_z: f64 = 0.0
+    for m in 0u64..8u64 {
+        let sample_at = FIELD + (p + corner(m)) * 4
+        let wx = if (m & 1) != 0 { local.x } else { 1.0 - local.x }
+        let wy = if (m & 2) != 0 { local.y } else { 1.0 - local.y }
+        let wz = if (m & 4) != 0 { local.z } else { 1.0 - local.z }
+        let weight = wx * wy * wz
+        negative_gradient_x += (read(f, sample_at - 4) - read(f, sample_at + 4)) * weight
+        negative_gradient_y += (read(f, sample_at - U * 4) - read(f, sample_at + U * 4)) * weight
+        negative_gradient_z += (read(f, sample_at - SLICE * 4) - read(f, sample_at + SLICE * 4)) * weight
+    }
+    put(mut f, IDS + p * 4, id)
+    let out = VERTICES + id * 24
+    write(mut f, out, (i.to_f64() + local.x - 72.0) * UNIT)
+    write(mut f, out + 4, (j.to_f64() + local.y - 47.0) * UNIT)
+    write(mut f, out + 8, (k.to_f64() + local.z - 29.0) * UNIT)
+    write(mut f, out + 12, negative_gradient_x)
+    write(mut f, out + 16, negative_gradient_y)
+    write(mut f, out + 20, negative_gradient_z)
+}
+
+priv fn surface(mut f: [u8]) -> i32 {
+    if COUNT + BEADS > 2048 { return 5 }
+    let beads = field(mut f)
+    let vertices: u64 = 0
+    let indices: u64 = 0
+    let values: [f64; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for k in 1u64..(D - 2) {
+        for j in 1u64..(V - 2) {
+            let row = k * V + j
+            let left = U
+            let right: u64 = 0
+            for offset in 0u64..4u64 {
+                let at = SPANS + (row + (offset & 1) + (offset >> 1) * V) * 8
+                let low = word(f, at)
+                let high = word(f, at + 4)
+                if left > low { left = low }
+                if right < high { right = high }
+            }
+            if left > 1 { left -= 1 }
+            if right > U - 3 { right = U - 3 }
+            for i in left..=right {
+                let p = row * U + i
+                let mask: u64 = 0
+                for h in 0u64..8u64 {
+                    let value = read(f, FIELD + (p + corner(h)) * 4) - LEVEL
+                    if value > 0.0 { mask |= 1u64 << h }
+                    values[h] = value.to_f32().to_f64()
+                }
+                if mask == 0 || mask == 255 { continue }
+                if vertices >= 160000 { return 6 }
+                vertex(mut f, vertices, p, i, j, k, values)
+                if (mask & 1) != ((mask >> 1) & 1) && !quad(mut f, mut indices, vertices, p, U, SLICE) { return 7 }
+                if (mask & 1) != ((mask >> 2) & 1) && !quad(mut f, mut indices, vertices, p, 1, SLICE) { return 7 }
+                if (mask & 1) != ((mask >> 4) & 1) && !quad(mut f, mut indices, vertices, p, 1, U) { return 7 }
+                vertices += 1
+            }
+        }
+    }
+    put(mut f, 48, vertices)
+    put(mut f, 52, indices)
+    put(mut f, 56, beads)
+    0
+}

@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+.idea/
+*.iml
+*.hprof
+local.properties
+.DS_Store
+.tools/
+build/
+.blood/
+.externalNativeBuild/
+.cxx/

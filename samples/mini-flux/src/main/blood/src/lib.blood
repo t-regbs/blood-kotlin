@@ -1,0 +1,84 @@
+namespace flux
+
+priv const SNAPSHOT: u64 = 23068672
+priv const READY: u64 = 0x53544154
+
+priv fn copy_scene(mut f: [u8], to: u64, from: u64) {
+    for i in 0u64..(MIST - STATE + BEADS * 88) { f[to + i] = f[from + i] }
+    for i in 0u64..(COUNT * STRIDE) {
+        f[to + PARTICLES - STATE + i] = f[from + PARTICLES - STATE + i]
+    }
+}
+
+priv fn warm_up(mut f: [u8]) -> i32 {
+    for i in STATE..(STATE + 80) { f[i] = 0 }
+    if !seed_drop(mut f) { return 3 }
+    for i in 0u64..24u64 {
+        if !tick(mut f, 4) { return 4 }
+    }
+    let t = read64(f, STATE + 8)
+    write64(mut f, STATE + 56, t)
+    put(mut f, STATE + 64, READY)
+    copy_scene(mut f, SNAPSHOT, STATE)
+    0
+}
+
+priv fn reset(mut f: [u8], mode: u64) -> i32 {
+    if word(f, SNAPSHOT + 64) == READY {
+        copy_scene(mut f, STATE, SNAPSHOT)
+    } else {
+        let status = warm_up(mut f)
+        if status != 0 { return status }
+    }
+    put(mut f, STATE + 4, mode)
+    put(mut f, 60, 0)
+    put(mut f, 64, BODY)
+    put(mut f, 68, COUNT)
+    if mode == 3 { burst(mut f, 0.0, 0.0) }
+    0
+}
+
+priv fn valid_state(f: [u8]) -> bool {
+    if word(f, STATE + 64) != READY || !read64(f, STATE + 8).is_finite() { return false }
+    for i in 0u64..COUNT {
+        let p = particle(i)
+        if !(read(f, p).abs() <= X_LIMIT && read(f, p + 4).abs() <= Y_LIMIT && read(f, p + 8).abs() <= Z_LIMIT) { return false }
+        for axis in 0u64..3u64 {
+            if !read(f, p + VELOCITY + axis * 4).is_finite() { return false }
+        }
+        if !read(f, p + TARGET_PARAMETER).is_finite() || !read(f, p + GRIP_WEIGHT).is_finite() { return false }
+    }
+    true
+}
+
+// v1 little-endian frame. A failed call never publishes a partial mesh.
+// 1 invalid buffer, 2 invalid command or state, 3 seed mismatch,
+// 4 pair overflow, 5-7 bead, vertex or index capacity.
+@export("advance_frame")
+pub fn advance_frame(ticks: i32, mut frame: [u8]) -> i32 {
+    if frame.len < 33554432 || word(frame, 0) != 0x464c5558 || word(frame, 4) != 1 { return 1 }
+    put(mut frame, 48, 0)
+    put(mut frame, 52, 0)
+    put(mut frame, 56, 0)
+    let mode = word(frame, 8)
+    let restart = word(frame, 12)
+    let event = word(frame, 16)
+    if ticks < 0 || ticks > 3 || mode > 4 || restart > 1 || event > 6 { return 2 }
+    for i in 0u64..6u64 { if !read(frame, 20 + i * 4).is_finite() { return 2 } }
+    if restart == 1 {
+        let status = reset(mut frame, mode)
+        if status != 0 { return status }
+    }
+    if !valid_state(frame) { return 2 }
+    if mode == 0 || event > 0 {
+        put(mut frame, STATE + 4, 0)
+        live_event(mut frame, event)
+    }
+    let playback = word(frame, STATE + 4)
+    for i in 0u64..ticks.to_u64() {
+        if !tick(mut frame, playback) { return 4 }
+    }
+    let elapsed = word(frame, 60) + ticks.to_u64()
+    put(mut frame, 60, elapsed)
+    surface(mut frame)
+}
