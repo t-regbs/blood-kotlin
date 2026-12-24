@@ -1,11 +1,11 @@
 plugins {
-    kotlin("jvm") version "2.4.20"
+    alias(libs.plugins.kotlin.jvm)
     `java-gradle-plugin`
     `maven-publish`
 }
 
-group = "com.timilehinaregbesola.blood.android"
-version = providers.gradleProperty("bloodVersion").getOrElse("0.1.0-dev")
+group = "com.timiaregbesola.blood.android"
+version = providers.gradleProperty("bloodVersion").orElse(libs.versions.blood).get()
 
 repositories {
     google()
@@ -16,12 +16,12 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     // The consuming Gradle and Android plugins provide these APIs at runtime.
-    compileOnly(kotlin("stdlib"))
-    compileOnly(kotlin("gradle-plugin-api"))
-    compileOnly(kotlin("gradle-plugin"))
-    compileOnly("com.android.tools.build:gradle-api:9.4.1")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation(kotlin("test-junit"))
+    compileOnly(libs.kotlin.stdlib)
+    compileOnly(libs.kotlin.gradlePluginApi)
+    compileOnly(libs.kotlin.gradlePlugin)
+    compileOnly(libs.android.gradle.api)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.testJunit)
 }
 
 tasks.test {
@@ -40,14 +40,14 @@ tasks.test {
 gradlePlugin {
     plugins {
         create("bloodMultiplatform") {
-            id = "com.timilehinaregbesola.blood"
-            implementationClass = "com.timilehinaregbesola.blood.android.BloodMultiplatformPlugin"
+            id = "com.timiaregbesola.blood"
+            implementationClass = "com.timiaregbesola.blood.android.BloodMultiplatformPlugin"
             displayName = "Blood for Kotlin Multiplatform"
             description = "Compile shared Blood packages and generate common Kotlin and platform bindings."
         }
         create("bloodAndroid") {
             id = project.group.toString()
-            implementationClass = "com.timilehinaregbesola.blood.android.BloodAndroidPlugin"
+            implementationClass = "com.timiaregbesola.blood.android.BloodAndroidPlugin"
             displayName = "Blood for Android"
             description = "Compile Blood for Android and generate Kotlin and JNI bindings for Android apps and libraries."
         }
@@ -60,10 +60,11 @@ tasks.register<Zip>("distributionZip") {
     val groupPath = project.group.toString().replace('.', '/')
     from(layout.buildDirectory.dir("repository")) {
         include("$groupPath/*/${project.version}/**")
-        include("${groupPath.substringBeforeLast('/')}/com.timilehinaregbesola.blood.gradle.plugin/${project.version}/**")
+        include("${groupPath.substringBeforeLast('/')}/com.timiaregbesola.blood.gradle.plugin/${project.version}/**")
         into("repository")
     }
     from("../docs/installation.md") { rename { "README.md" } }
+    from("../LICENSE")
 }
 publishing {
     repositories {

@@ -1,4 +1,18 @@
 plugins {
-    id("com.android.application") version "9.4.1" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+}
+
+dependencies {
+    detektPlugins(libs.compose.rules)
+}
+
+detekt {
+    source.setFrom("tooling/src", fileTree("samples") {
+        include("**/src/**/*.kt")
+        exclude("**/build/**")
+    })
+    buildUponDefaultConfig.set(true)
+    config.setFrom("config/detekt.yml")
 }

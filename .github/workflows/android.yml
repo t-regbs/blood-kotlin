@@ -1,7 +1,6 @@
 name: Build and test
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -26,8 +25,8 @@ jobs:
             'build-tools;35.0.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
       - name: Test the plugins and multi-module Android builds
         run: ./gradlew -p tooling validatePlugins test -Pfunctional=true distributionZip
-      - name: Build the Android samples and their test APKs
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --parallel
+      - name: Check Kotlin and Compose and build the Android samples and test APKs
+        run: ./gradlew detekt assembleDebug assembleDebugAndroidTest --parallel
       - name: Test the multiplatform sample with the distribution
         run: |
           unzip -q tooling/build/distributions/blood-kotlin-*.zip -d "$RUNNER_TEMP/blood-plugin"

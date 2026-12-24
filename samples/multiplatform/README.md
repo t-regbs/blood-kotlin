@@ -4,9 +4,14 @@ The [Blood package](shared/src/commonMain/blood/probe.blood) exports `multiply`.
 
 The sample follows [JetBrains' recommended project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-project-recommended-structure.html). Each app depends on `shared`. Only `shared` applies the Blood plugin. Only `androidApp` needs Compose.
 
-1. At the repository root, run `./gradlew -p tooling publishToMavenLocal`.
-2. Open `samples/multiplatform` as a separate project in Android Studio.
-3. Select **androidApp** and press **Run** on an ARM64 Android device. The screen shows **Blood result = 42**.
+Open `samples/multiplatform` as a separate project in Android Studio. Gradle resolves the plugin from Maven Central by default. To test a local build before publication, run the following commands at the repository root.
+
+```sh
+./gradlew -p tooling publishAllPublicationsToStagingRepository
+./gradlew -p samples/multiplatform -PbloodRepository="$PWD/tooling/build/repository" :desktopApp:run
+```
+
+For Android Studio, set `bloodRepository` to that absolute repository path in your user Gradle properties while testing locally. Select **androidApp** and press **Run** on an ARM64 Android device. The screen shows **Blood result = 42**.
 
 To run another target, use one of these commands at the repository root.
 

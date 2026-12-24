@@ -4,23 +4,19 @@ Use an Apple Silicon Mac with macOS 15 or later, an ARM64 JDK 17 or later, and t
 
 ## 1. Configure the plugin repository
 
-Version `0.1.0-dev` is available as a ZIP. It is not on Maven Central yet.
-
-Download the `blood-kotlin` artifact from a successful [GitHub Actions run](https://github.com/t-regbs/blood-kotlin/actions/workflows/android.yml). Extract it to `~/.local/share/blood-kotlin`. Check that this directory contains `README.md` and `repository`.
-
-In `settings.gradle.kts`, add the Maven repository to the existing `pluginManagement.repositories` block. Keep your other repositories.
+Gradle looks up plugin IDs in `pluginManagement.repositories`. In `settings.gradle.kts`, add `mavenCentral()` there if it is missing. Keep your other plugin repositories.
 
 ```kotlin
-maven {
-	url = uri("${System.getProperty("user.home")}/.local/share/blood-kotlin/repository")
-	content {
-		includeGroup("com.timilehinaregbesola.blood")
-		includeGroup("com.timilehinaregbesola.blood.android")
-	}
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 ```
 
-If you have a checkout, you can run `./gradlew -p tooling publishToMavenLocal` and add `mavenLocal()` instead. Both plugins use the same implementation.
+For a local build, run `./gradlew -p tooling distributionZip` from the repository root. Extract the ZIP from `tooling/build/distributions` and add `maven { url = uri("/absolute/path/to/repository") }` before `mavenCentral()` in the block above. Use the extracted `repository` directory. Remove the local entry when you switch to Central.
 
 ## 2. Choose one plugin per module
 
@@ -28,14 +24,14 @@ Apply the plugin in the `build.gradle.kts` of the module that contains the Blood
 
 | Where Kotlin calls Blood | Plugin ID | Blood directory |
 | --- | --- | --- |
-| Android app or library | `com.timilehinaregbesola.blood.android` | `src/main/blood` |
-| Android code in a KMP library | `com.timilehinaregbesola.blood.android` | `src/androidMain/blood` |
-| Shared KMP code | `com.timilehinaregbesola.blood` | `src/commonMain/blood` |
+| Android app or library | `com.timiaregbesola.blood.android` | `src/main/blood` |
+| Android code in a KMP library | `com.timiaregbesola.blood.android` | `src/androidMain/blood` |
+| Shared KMP code | `com.timiaregbesola.blood` | `src/commonMain/blood` |
 
 For example, add this line to the `plugins` block for shared Kotlin code.
 
 ```kotlin
-id("com.timilehinaregbesola.blood") version "0.1.0-dev"
+id("com.timiaregbesola.blood") version "0.1.0"
 ```
 
 The shared plugin uses the targets your module already declares. If the project also supports other targets, put Blood in a separate module with compatible targets.

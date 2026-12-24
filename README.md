@@ -4,14 +4,14 @@ Call [Blood](https://github.com/anomalyco/blood) functions from Android or Kotli
 
 ## Call Blood from Android
 
-[Set up the plugin repository](docs/installation.md) on an Apple Silicon Mac. The development build uses Blood 0.0.19. Gradle reuses a matching compiler or downloads it on the first build.
+On an Apple Silicon Mac, check that `pluginManagement.repositories` in `settings.gradle.kts` includes `mavenCentral()`. Gradle reuses Blood 0.0.19 or downloads it on the first build. See the [setup guide](docs/installation.md) for requirements and local builds.
 
 Add the plugin to your app's `build.gradle.kts`.
 
 ```kotlin
 plugins {
-	id("com.android.application")
-	id("com.timilehinaregbesola.blood.android") version "0.1.0-dev"
+    id("com.android.application")
+    id("com.timiaregbesola.blood.android") version "0.1.0"
 }
 ```
 
@@ -32,7 +32,7 @@ val sum = Probe.add(2, 3)
 
 Press **Run** in Android Studio. The call returns `5`. Edit the expression in Blood to `a + b + 1` and run again. The same Kotlin call returns `6`.
 
-For shared Kotlin code, apply `com.timilehinaregbesola.blood` in the KMP module. Put the same file in `src/commonMain/blood` and import `blood.Probe`. See [supported targets and setup](docs/installation.md) and [how the bindings work](docs/architecture.md).
+For shared Kotlin code, apply `com.timiaregbesola.blood` in the KMP module. Put the same file in `src/commonMain/blood` and import `blood.Probe`. See [supported targets and setup](docs/installation.md) and [how the bindings work](docs/architecture.md).
 
 ## Run the samples
 
@@ -40,7 +40,7 @@ Open the repository in Android Studio and select an ARM64 device with Android 9 
 
 | Sample | What to try |
 | --- | --- |
-| [Probe](samples/probe) | Run the app and compare the [Blood exports](samples/probe/src/main/blood/src/lib.blood) with the [Kotlin calls](samples/probe/src/main/kotlin/com/timilehinaregbesola/blood/probe/ProbeViewModel.kt). |
+| [Probe](samples/probe) | Run the app and compare the [Blood exports](samples/probe/src/main/blood/src/lib.blood) with the [Kotlin calls](samples/probe/src/main/kotlin/com/timiaregbesola/blood/probe/ProbeViewModel.kt). |
 | [Mini Flux](samples/mini-flux) | Drag the liquid or tap **Splash**. Blood updates the mesh. OpenGL draws it behind the Compose controls. |
 | [Multiplatform](samples/multiplatform) | Open the separate project to run one shared Kotlin caller on Android, desktop JVM, macOS, iOS, and Wasm. |
 
@@ -49,8 +49,13 @@ Open the repository in Android Studio and select an ARM64 device with Android 9 
 Run these commands at the repository root. The functional tests also need Android SDK 36 and 37.0.
 
 ```sh
+./gradlew detekt
 ./gradlew -p tooling validatePlugins test -Pfunctional=true distributionZip
 ./gradlew connectedDebugAndroidTest
 ```
 
-The first command tests the plugins against AGP 8 and 9 and writes the ZIP to `tooling/build/distributions`. The second runs the Probe and Mini Flux tests on a connected ARM64 device.
+Detekt checks the plugin and samples with [Compose Rules](https://github.com/mrmans0n/compose-rules). The tooling build tests AGP 8 and 9 and writes the ZIP to `tooling/build/distributions`. The last command runs the Probe and Mini Flux tests on a connected ARM64 device.
+
+## License
+
+Blood for Kotlin is licensed under the [Apache License 2.0](LICENSE).
