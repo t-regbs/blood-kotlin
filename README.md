@@ -2,6 +2,8 @@
 
 Write [Blood](https://github.com/anomalyco/blood) in an Android or Kotlin Multiplatform module and call it from Kotlin. Gradle compiles the Blood source, generates a Kotlin method for each `@export`, and packages the binaries.
 
+[Watch Mini Flux on a Pixel 9 (17 seconds)](#mini-flux-on-a-pixel-9)
+
 ## Install from Maven Central
 
 Both plugins are available on [Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/blood-android-gradle-plugin/0.1.0). You can use them in an existing project without cloning this repository. Gradle reuses Blood 0.0.19 if installed or downloads and verifies it on the first build.
@@ -49,6 +51,12 @@ val sum = Probe.add(2, 3)
 In Kotlin Multiplatform, import `blood.Probe` in `commonMain` and use the same call.
 
 Sync Gradle and press **Run** in Android Studio. The call returns `5`. Change the Blood expression to `a + b + 1` and run again. The same Kotlin call returns `6`. See [how the bindings work](docs/architecture.md).
+
+## Mini Flux on a Pixel 9
+
+[Mini Flux](samples/mini-flux) runs its fluid simulation in Blood. Each frame, Kotlin calls [`Flux.advanceFrame`](samples/mini-flux/src/main/kotlin/com/timiaregbesola/blood/miniflux/FluxFrame.kt) to update the mesh that OpenGL draws.
+
+In the recording, white rings mark taps and drags. The red dot next to **Tilt** follows the phone's motion.
 
 ## Run the samples
 
