@@ -1,0 +1,32 @@
+Compose:
+  active: true
+  ModifierMissing:
+    active: true
+    checkModifiersForVisibility: public_and_internal
+
+complexity:
+  CyclomaticComplexMethod:
+    excludes: ['**/src/test/**']
+  LongMethod:
+    excludes: ['**/src/test/**']
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+
+standard-library:
+  UnnecessaryLet:
+    active: true
+
+style:
+  MagicNumber:
+    excludes: ['**/samples/**', '**/src/test/**']
+  MaxLineLength:
+    maxLineLength: 140
+  ReturnCount:
+    excludeGuardClauses: true
+  StringShouldBeRawString:
+    maxEscapedCharacterCount: 3
+  ThrowsCount:
+    max: 3
+    excludeGuardClauses: true
