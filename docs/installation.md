@@ -24,14 +24,14 @@ Apply the plugin in the `build.gradle.kts` of the module that contains the Blood
 
 | Where Kotlin calls Blood | Plugin ID | Blood directory |
 | --- | --- | --- |
-| Android app or library | `com.timilehinaregbesola.blood.android` | `src/main/blood` |
-| Android code in a KMP library | `com.timilehinaregbesola.blood.android` | `src/androidMain/blood` |
-| Shared KMP code | `com.timilehinaregbesola.blood` | `src/commonMain/blood` |
+| Android app or library | `com.timiaregbesola.blood.android` | `src/main/blood` |
+| Android code in a KMP library | `com.timiaregbesola.blood.android` | `src/androidMain/blood` |
+| Shared KMP code | `com.timiaregbesola.blood` | `src/commonMain/blood` |
 
 For example, add this line to the `plugins` block for shared Kotlin code.
 
 ```kotlin
-id("com.timilehinaregbesola.blood") version "0.1.0"
+id("com.timiaregbesola.blood") version "0.1.0"
 ```
 
 The shared plugin uses the targets your module already declares. If the project also supports other targets, put Blood in a separate module with compatible targets.

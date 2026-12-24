@@ -30,8 +30,8 @@ android-test = ["androidx-test-junit", "androidx-test-runner"]
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
-blood-android = { id = "com.timilehinaregbesola.blood.android", version.ref = "blood" }
-blood-multiplatform = { id = "com.timilehinaregbesola.blood", version.ref = "blood" }
+blood-android = { id = "com.timiaregbesola.blood.android", version.ref = "blood" }
+blood-multiplatform = { id = "com.timiaregbesola.blood", version.ref = "blood" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

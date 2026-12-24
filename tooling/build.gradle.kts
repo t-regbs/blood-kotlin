@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 
-group = "com.timilehinaregbesola.blood.android"
+group = "com.timiaregbesola.blood.android"
 version = providers.gradleProperty("bloodVersion").orElse(libs.versions.blood).get()
 
 repositories {
@@ -40,14 +40,14 @@ tasks.test {
 gradlePlugin {
     plugins {
         create("bloodMultiplatform") {
-            id = "com.timilehinaregbesola.blood"
-            implementationClass = "com.timilehinaregbesola.blood.android.BloodMultiplatformPlugin"
+            id = "com.timiaregbesola.blood"
+            implementationClass = "com.timiaregbesola.blood.android.BloodMultiplatformPlugin"
             displayName = "Blood for Kotlin Multiplatform"
             description = "Compile shared Blood packages and generate common Kotlin and platform bindings."
         }
         create("bloodAndroid") {
             id = project.group.toString()
-            implementationClass = "com.timilehinaregbesola.blood.android.BloodAndroidPlugin"
+            implementationClass = "com.timiaregbesola.blood.android.BloodAndroidPlugin"
             displayName = "Blood for Android"
             description = "Compile Blood for Android and generate Kotlin and JNI bindings for Android apps and libraries."
         }
@@ -60,7 +60,7 @@ tasks.register<Zip>("distributionZip") {
     val groupPath = project.group.toString().replace('.', '/')
     from(layout.buildDirectory.dir("repository")) {
         include("$groupPath/*/${project.version}/**")
-        include("${groupPath.substringBeforeLast('/')}/com.timilehinaregbesola.blood.gradle.plugin/${project.version}/**")
+        include("${groupPath.substringBeforeLast('/')}/com.timiaregbesola.blood.gradle.plugin/${project.version}/**")
         into("repository")
     }
     from("../docs/installation.md") { rename { "README.md" } }

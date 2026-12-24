@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.timilehinaregbesola.blood.probe"
+    namespace = "com.timiaregbesola.blood.probe"
     ndkVersion = libs.versions.ndk.get()
     compileSdk = 37
     compileSdkMinor = 1

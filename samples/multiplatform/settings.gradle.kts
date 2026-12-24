@@ -4,8 +4,8 @@ pluginManagement {
             exclusiveContent {
                 forRepository { maven { url = uri(repository) } }
                 filter {
-                    includeGroup("com.timilehinaregbesola.blood")
-                    includeGroup("com.timilehinaregbesola.blood.android")
+                    includeGroup("com.timiaregbesola.blood")
+                    includeGroup("com.timiaregbesola.blood.android")
                 }
             }
         }

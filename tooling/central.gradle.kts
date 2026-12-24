@@ -72,7 +72,7 @@ if (providers.gradleProperty("centralRelease").orNull == "true") {
         dependsOn("publishAllPublicationsToCentralStagingRepository")
         from(repository) {
             include("$groupPath/*/$release/*")
-            include("${groupPath.substringBeforeLast('/')}/com.timilehinaregbesola.blood.gradle.plugin/$release/*")
+            include("${groupPath.substringBeforeLast('/')}/com.timiaregbesola.blood.gradle.plugin/$release/*")
             exclude("**/*.asc.*")
         }
         archiveFileName.set("blood-android-$release-central.zip")

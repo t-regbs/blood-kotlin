@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.timilehinaregbesola.blood.miniflux"
+    namespace = "com.timiaregbesola.blood.miniflux"
     ndkVersion = libs.versions.ndk.get()
     compileSdk = 37
     compileSdkMinor = 1

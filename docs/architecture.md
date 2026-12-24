@@ -1,10 +1,10 @@
 # How a Blood export becomes a Kotlin call
 
-Each module owns one Blood package. The Android plugin reads `main` or `androidMain`. The multiplatform plugin reads `commonMain`. Both use the [same compiler lookup](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/BloodCompiler.kt).
+Each module owns one Blood package. The Android plugin reads `main` or `androidMain`. The multiplatform plugin reads `commonMain`. Both use the [same compiler lookup](../tooling/src/main/kotlin/com/timiaregbesola/blood/android/BloodCompiler.kt).
 
 ## Binding generation
 
-The compiler writes a binary and a C header for each target. [Bindings.kt](../tooling/src/main/kotlin/com/timilehinaregbesola/blood/android/Bindings.kt) reads the exported signatures from the header. A function needs one `@export` annotation. Removing it removes the Kotlin method on the next build.
+The compiler writes a binary and a C header for each target. [Bindings.kt](../tooling/src/main/kotlin/com/timiaregbesola/blood/android/Bindings.kt) reads the exported signatures from the header. A function needs one `@export` annotation. Removing it removes the Kotlin method on the next build.
 
 For example, `probe.blood` with `@export("checked_divide")` generates `Probe.checkedDivide`. If the function traps, the Kotlin call throws `IllegalStateException` with the export name.
 
