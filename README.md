@@ -58,6 +58,8 @@ Sync Gradle and press **Run** in Android Studio. The call returns `5`. Change th
 
 In the recording, white rings mark taps and drags. The red dot next to **Tilt** follows the phone's motion.
 
+https://github.com/user-attachments/assets/55935a53-bdc5-4626-be54-1ada41da7d9f
+
 ## Run the samples
 
 The two Android samples use the plugin source in this checkout. Open the repository in Android Studio and select an ARM64 device with Android 9 or later. The samples use Android SDK 37.1 and NDK 29.0.14206865.
