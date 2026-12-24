@@ -3,7 +3,9 @@ package com.timilehinaregbesola.blood.probe
 import com.timilehinaregbesola.blood.probe.blood.Probe
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProbeTest {
@@ -23,8 +25,11 @@ class ProbeTest {
     @JvmName("buffer_bounds_and_recovery")
     fun `buffer writes respect bounds and recover after errors`() {
         val le = ByteOrder.LITTLE_ENDIAN
-        val buffer = ByteBuffer.allocateDirect(4).order(le)
-        buffer.put(0, 42).put(3, 77)
+        val buffer = ByteBuffer.allocateDirect(4).apply {
+            order(le)
+            put(0, 42)
+            put(3, 77)
+        }
         repeat(10_000) { i ->
             val n = i % 250 + 1
             buffer.put(2, 11)

@@ -115,31 +115,37 @@ internal class FluxSurface(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (state.fault != null) return false
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            cancelGrip()
-            return true
+        val action = event.actionMasked
+        when (action) {
+            MotionEvent.ACTION_CANCEL -> {
+                cancelGrip()
+                return true
+            }
+            MotionEvent.ACTION_DOWN -> {
+                onEvent(FluxEvent.Touch)
+                finger = event.getPointerId(0)
+                travel = 0f
+            }
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            onEvent(FluxEvent.Touch)
-            finger = event.getPointerId(0)
-            travel = 0f
-        }
-        val i = event.findPointerIndex(finger)
-        if (i < 0) return false
-        val x = viewport.worldX(event.getX(i), event.getY(i))
-        val y = viewport.worldY(event.getX(i), event.getY(i))
-        when (event.actionMasked) {
+        val pointer = event.findPointerIndex(finger)
+        if (pointer < 0) return false
+        val screenX = event.getX(pointer)
+        val screenY = event.getY(pointer)
+        val x = viewport.worldX(screenX, screenY)
+        val y = viewport.worldY(screenX, screenY)
+        when (action) {
             MotionEvent.ACTION_DOWN -> input(Gesture(Action.DOWN, x, y))
             MotionEvent.ACTION_MOVE -> {
                 val dt = maxOf(1, event.eventTime - lastTime) * .06f
                 val dx = x - lastX
                 val dy = y - lastY
                 travel += hypot(dx, dy)
-                input(Gesture(Action.MOVE, x, y,
-                    (dx / dt).coerceIn(-4f, 4f), (dy / dt).coerceIn(-4f, 4f)))
+                val vx = (dx / dt).coerceIn(-4f, 4f)
+                val vy = (dy / dt).coerceIn(-4f, 4f)
+                input(Gesture(Action.MOVE, x, y, vx, vy))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                if (event.actionIndex != i) return true
+                if (event.actionIndex != pointer) return true
                 val tap = event.eventTime - event.downTime < 235 && travel < 3f
                 input(Gesture(if (tap) Action.TAP else Action.UP, x, y))
                 finger = MotionEvent.INVALID_POINTER_ID

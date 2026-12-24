@@ -38,11 +38,12 @@ internal class MotionControls(
             y = 0f
             return
         }
-        gravity?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        linear?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        if (gravity == null || linear == null) {
-            accelerometer?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        fun register(sensor: Sensor?) {
+            if (sensor != null) sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
         }
+        register(gravity)
+        register(linear)
+        if (gravity == null || linear == null) register(accelerometer)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -52,7 +53,7 @@ internal class MotionControls(
             Sensor.TYPE_GRAVITY -> project(v[0], v[1])
             Sensor.TYPE_LINEAR_ACCELERATION -> impulse(event.timestamp, v[0], v[1], v[2])
             Sensor.TYPE_ACCELEROMETER -> {
-                for (i in 0..2) {
+                for (i in filtered.indices) {
                     filtered[i] = if (initialized) .86f * filtered[i] + .14f * v[i] else v[i]
                 }
                 initialized = true
@@ -69,10 +70,22 @@ internal class MotionControls(
         val tx = (-ax / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
         val ty = (ay / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
         when (rotation()) {
-            Surface.ROTATION_90 -> { x = ty; y = -tx }
-            Surface.ROTATION_180 -> { x = -tx; y = -ty }
-            Surface.ROTATION_270 -> { x = -ty; y = tx }
-            else -> { x = tx; y = ty }
+            Surface.ROTATION_90 -> {
+                x = ty
+                y = -tx
+            }
+            Surface.ROTATION_180 -> {
+                x = -tx
+                y = -ty
+            }
+            Surface.ROTATION_270 -> {
+                x = -ty
+                y = tx
+            }
+            else -> {
+                x = tx
+                y = ty
+            }
         }
     }
 

@@ -27,7 +27,6 @@ class BloodMultiplatformPlugin : Plugin<Project> {
                 "Apply org.jetbrains.kotlin.multiplatform in this module or use com.timilehinaregbesola.blood.android."
             }
         }
-        Unit
     }
 
     private fun configureTargets(project: Project, module: BloodModule) = with(project) {

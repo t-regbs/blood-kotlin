@@ -2,7 +2,9 @@ package com.timilehinaregbesola.blood.android
 
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -17,11 +19,9 @@ class CompatibilityTest {
     private val gradleHome = System.getenv("GRADLE_USER_HOME")?.let(::File)
         ?: File(System.getProperty("user.home"), ".gradle")
 
-    private fun write(path: String, text: String) {
-        project.root.resolve(path).apply {
-            parentFile.mkdirs()
-            writeText(text.trimIndent() + "\n")
-        }
+    private fun write(path: String, text: String) = with(project.root.resolve(path)) {
+        parentFile.mkdirs()
+        writeText(text.trimIndent() + "\n")
     }
 
     @Before fun setUp() {
@@ -41,10 +41,16 @@ class CompatibilityTest {
     }
 
     private fun runner(vararg tasks: String): GradleRunner {
-        val args = mutableListOf("--max-workers=2", "--no-build-cache")
-        System.getProperty("blood.compiler")?.let { args.add("-Pblood.executable=$it") }
-        return GradleRunner.create().withProjectDir(project.root).withTestKitDir(gradleHome)
-            .withArguments(args + tasks)
+        val args = buildList {
+            add("--max-workers=2")
+            add("--no-build-cache")
+            System.getProperty("blood.compiler")?.let { add("-Pblood.executable=$it") }
+            addAll(tasks)
+        }
+        return GradleRunner.create()
+            .withProjectDir(project.root)
+            .withTestKitDir(gradleHome)
+            .withArguments(args)
     }
 
     @Test

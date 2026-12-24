@@ -3,7 +3,8 @@ package com.timilehinaregbesola.blood.miniflux
 import androidx.test.platform.app.InstrumentationRegistry
 import com.timilehinaregbesola.blood.miniflux.blood.Flux
 import org.json.JSONObject
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

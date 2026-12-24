@@ -34,9 +34,11 @@ private const val SHA256 = "7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463
 internal fun Project.prepareBloodCompiler() = tasks.register("prepareBloodCompiler", PrepareBloodCompiler::class.java) {
     val home = gradle.gradleUserHomeDir.resolve("blood/$BLOOD_VERSION")
     val executable = providers.of(BloodLocation::class.java) { spec ->
-        spec.parameters.explicit.set(providers.gradleProperty("blood.executable"))
-        spec.parameters.checkout.set(layout.settingsDirectory.file(".tools/blood/bin/blood"))
-        spec.parameters.managed.set(home.resolve("bin/blood"))
+        with(spec.parameters) {
+            explicit.set(providers.gradleProperty("blood.executable"))
+            checkout.set(layout.settingsDirectory.file(".tools/blood/bin/blood"))
+            managed.set(home.resolve("bin/blood"))
+        }
     }
     it.home.set(home)
     it.executable.set(layout.file(executable))
@@ -94,7 +96,9 @@ private fun compilerVersion(file: File): String? {
     if (!file.isFile || !file.canExecute()) return null
     return try {
         val process = ProcessBuilder(file.absolutePath, "--version")
-            .directory(file.parentFile).redirectErrorStream(true).start()
+            .directory(file.parentFile)
+            .redirectErrorStream(true)
+            .start()
         if (!process.waitFor(5, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             return null

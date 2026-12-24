@@ -22,10 +22,9 @@ class ConsumerTest {
         assumeTrue(java.lang.Boolean.getBoolean("blood.functional"))
         val compiler = System.getProperty("blood.compiler")
         val project = temporary.newFolder("Existing Android App")
-        fun write(path: String, content: String) {
-            val file = project.resolve(path)
-            file.parentFile.mkdirs()
-            file.writeText(content.trimIndent() + "\n")
+        fun write(path: String, content: String) = with(project.resolve(path)) {
+            parentFile.mkdirs()
+            writeText(content.trimIndent() + "\n")
         }
 
         // AGP and the plugin under test must share the buildscript classloader.
@@ -89,11 +88,21 @@ class ConsumerTest {
         val gradleHome = System.getenv("GRADLE_USER_HOME")?.let(::File)
             ?: File(System.getProperty("user.home"), ".gradle")
         fun assemble(fail: Boolean = false, both: Boolean = false): BuildResult {
-            val args = mutableListOf(":app:assembleDebug", "--no-build-cache", "--max-workers=3",
-                "--stacktrace")
-            if (compiler != null) args.add("-Pblood.executable=$compiler")
-            if (both) args.addAll(listOf(":app:assembleRelease", "--parallel"))
-            val runner = GradleRunner.create().withProjectDir(project).withTestKitDir(gradleHome).withArguments(args)
+            val args = buildList {
+                add(":app:assembleDebug")
+                add("--no-build-cache")
+                add("--max-workers=3")
+                add("--stacktrace")
+                if (compiler != null) add("-Pblood.executable=$compiler")
+                if (both) {
+                    add(":app:assembleRelease")
+                    add("--parallel")
+                }
+            }
+            val runner = GradleRunner.create()
+                .withProjectDir(project)
+                .withTestKitDir(gradleHome)
+                .withArguments(args)
             return if (fail) runner.buildAndFail() else runner.build()
         }
         fun BuildResult.expect(task: String, state: TaskOutcome) {
@@ -123,9 +132,10 @@ class ConsumerTest {
         }
 
         blood("add", "(a: i32, b: i32) -> i32 { a + b + 1 }")
-        val changed = assemble()
-        changed.expect("compileBloodDebug", TaskOutcome.SUCCESS)
-        changed.expect("generateBindingsDebug", TaskOutcome.UP_TO_DATE)
+        with(assemble()) {
+            expect("compileBloodDebug", TaskOutcome.SUCCESS)
+            expect("generateBindingsDebug", TaskOutcome.UP_TO_DATE)
+        }
         assertFalse("APK retained old Blood code", original.contentEquals(nativeLibrary("debug")))
 
         check(project.resolve(source).delete())
@@ -147,14 +157,16 @@ class ConsumerTest {
         assemble().expect("compileDebugKotlin", TaskOutcome.SUCCESS)
 
         blood("sum", signature, add)
-        val removed = assemble(fail = true)
-        removed.expect("compileDebugKotlin", TaskOutcome.FAILED)
-        assertTrue(removed.output.contains("MainActivity.kt"))
+        with(assemble(fail = true)) {
+            expect("compileDebugKotlin", TaskOutcome.FAILED)
+            assertTrue("MainActivity.kt" in output)
+        }
         kotlinCall("Probe.sum(2, 3, 4)")
         blood("sum", signature.replace("i32", "i64"))
-        val unsupported = assemble(fail = true)
-        unsupported.expect("generateBindingsDebug", TaskOutcome.FAILED)
-        assertTrue(unsupported.output.contains("int64_t"))
+        with(assemble(fail = true)) {
+            expect("generateBindingsDebug", TaskOutcome.FAILED)
+            assertTrue("int64_t" in output)
+        }
         blood("sum", "(a: i32) -> i32 { a + }")
         assemble(fail = true).expect("compileBloodDebug", TaskOutcome.FAILED)
 

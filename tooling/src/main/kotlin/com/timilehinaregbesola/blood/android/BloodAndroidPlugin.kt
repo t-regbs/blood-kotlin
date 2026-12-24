@@ -20,14 +20,14 @@ private const val APP = "com.android.application"
 private const val LIBRARY = "com.android.library"
 
 class BloodAndroidPlugin : Plugin<Project> {
-    override fun apply(project: Project) {
-        check(!project.pluginManager.hasPlugin("com.timilehinaregbesola.blood")) {
+    override fun apply(project: Project) = with(project) {
+        check(!pluginManager.hasPlugin("com.timilehinaregbesola.blood")) {
             "The multiplatform Blood plugin already handles Android. Apply only one Blood plugin per module."
         }
-        val options = project.extensions.create("blood", BloodExtension::class.java)
-        project.registerAndroidTargets(BloodModule(project, options))
-        project.afterEvaluate {
-            check(listOf(APP, LIBRARY, KMP_LIBRARY).any(project.pluginManager::hasPlugin)) {
+        val options = extensions.create("blood", BloodExtension::class.java)
+        registerAndroidTargets(BloodModule(project, options))
+        afterEvaluate {
+            check(listOf(APP, LIBRARY, KMP_LIBRARY).any(pluginManager::hasPlugin)) {
                 "Blood requires $APP, $LIBRARY or $KMP_LIBRARY in the same module."
             }
         }
@@ -84,8 +84,9 @@ private object AndroidTargets {
             components.finalizeDsl { dsl ->
                 when (dsl) {
                     is KotlinMultiplatformAndroidLibraryExtension -> {
-                        dsl.optimization.consumerKeepRules.publish = true
-                        dsl.optimization.consumerKeepRules.file(rulesFile.get().asFile)
+                        val rules = dsl.optimization.consumerKeepRules
+                        rules.publish = true
+                        rules.file(rulesFile.get().asFile)
                     }
                     is CommonExtension -> (dsl.defaultConfig as LibraryDefaultConfig).consumerProguardFile(rulesFile.get().asFile)
                 }

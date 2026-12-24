@@ -18,8 +18,11 @@ internal class Viewport(val width: Int, val height: Int) {
     }
     private val sx = 2 * scale / width
     private val sy = 2 * scale / height
-    val projection = if (portrait) floatArrayOf(0f, -sy, -sx, 0f)
-                     else floatArrayOf(sx, 0f, 0f, -sy)
+    val projection = if (portrait) {
+        floatArrayOf(0f, -sy, -sx, 0f)
+    } else {
+        floatArrayOf(sx, 0f, 0f, -sy)
+    }
 
     fun vectorX(x: Float, y: Float) = if (portrait) y else x
     fun vectorY(x: Float, y: Float) = if (portrait) -x else y
@@ -68,8 +71,7 @@ internal class LiquidRenderer(assets: AssetManager) {
     }
 
     fun resize(view: Viewport) {
-        val (w, h) = view.width to view.height
-        GL.glViewport(0, 0, w, h)
+        GL.glViewport(0, 0, view.width, view.height)
         GL.glUseProgram(front)
         GL.glUniformMatrix2fv(frontProjection, 1, false, view.projection, 0)
         GL.glUniform1i(GL.glGetUniformLocation(front, "rear"), 0)
@@ -79,7 +81,7 @@ internal class LiquidRenderer(assets: AssetManager) {
         GL.glDeleteTextures(1, depthTexture, 0)
         GL.glGenTextures(1, depthTexture, 0)
         GL.glBindTexture(GL.GL_TEXTURE_2D, depthTexture[0])
-        GL.glTexStorage2D(GL.GL_TEXTURE_2D, 1, GL.GL_DEPTH_COMPONENT24, w, h)
+        GL.glTexStorage2D(GL.GL_TEXTURE_2D, 1, GL.GL_DEPTH_COMPONENT24, view.width, view.height)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, depthTarget[0])

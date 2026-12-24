@@ -17,7 +17,10 @@ class WasmTest {
     @Test
     fun `an explicit linker takes priority and must be executable`() {
         val bin = temp.newFolder("llvm bin")
-        val onPath = bin.resolve("wasm-ld").apply { createNewFile(); check(setExecutable(true)) }
+        val onPath = bin.resolve("wasm-ld").apply {
+            createNewFile()
+            check(setExecutable(true))
+        }
         val custom = temp.newFile("lld").apply { check(setExecutable(true)) }
         assertEquals(onPath, findWasmLinker(null, bin.path, null))
         assertEquals(custom, findWasmLinker(null, bin.path, custom.path))

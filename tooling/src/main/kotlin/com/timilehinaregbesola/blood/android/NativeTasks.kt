@@ -10,7 +10,18 @@ import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
-import org.gradle.api.tasks.*
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.LocalState
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
@@ -63,15 +74,15 @@ abstract class BloodCompilation : DefaultTask() {
     private fun workspace(): File {
         val root = sources.get().asFile
         if (root.resolve("package.blood").isFile) return root
-        val name = module.get()
-        val generated = temporaryDir.resolve("workspace/$name")
-        // Blood requires regular files inside the package and rejects symlinks.
-        root.resolve("$name.blood").copyTo(generated.resolve("src/$name.blood"), overwrite = true)
-        generated.resolve("workspace.blood").writeText("""Workspace { members: ["."] }""")
-        generated.resolve("package.blood").writeText(
-            """Package { name: "$name", src: "src", ffi: Ffi { symbols: ["*"] } }"""
-        )
-        return generated
+        val packageName = module.get()
+        return temporaryDir.resolve("workspace/$packageName").apply {
+            // Blood requires regular files inside the package and rejects symlinks.
+            root.resolve("$packageName.blood").copyTo(resolve("src/$packageName.blood"), overwrite = true)
+            resolve("workspace.blood").writeText("""Workspace { members: ["."] }""")
+            resolve("package.blood").writeText(
+                """Package { name: "$packageName", src: "src", ffi: Ffi { symbols: ["*"] } }"""
+            )
+        }
     }
 
     protected fun compile(target: String?, format: String, development: Boolean, environment: Map<String, String>) {
