@@ -37,7 +37,7 @@ internal fun jniSource(
     appendLine()
     appendLine("static const JNINativeMethod blood_kotlin_jni_methods[] = {")
     exports.forEach {
-        appendLine("    {\"${it.native}\", \"${it.descriptor}\", (void *)blood_kotlin_jni_call_${it.method}},")
+        appendLine("""    {"${it.native}", "${it.descriptor}", (void *)blood_kotlin_jni_call_${it.method}},""")
     }
     appendLine("};")
     appendLine()
@@ -77,7 +77,8 @@ private fun StringBuilder.appendWrapper(export: Export) {
         appendLine("    jlong $size = $input == NULL ? -1 : (*$env)->GetDirectBufferCapacity($env, $input);")
         appendLine("    uint8_t *$address = $size <= 0 ? NULL : (*$env)->GetDirectBufferAddress($env, $input);")
         appendLine("    if ($address == NULL || $size > INT32_MAX || (uint64_t)$size > SIZE_MAX) {")
-        appendLine("        blood_kotlin_jni_throw($env, \"java/lang/IllegalArgumentException\", \"${export.symbol}: invalid direct buffer\");")
+        val message = "${export.symbol}: invalid direct buffer"
+        appendLine("""        blood_kotlin_jni_throw($env, "java/lang/IllegalArgumentException", "$message");""")
         appendLine("        $failure")
         appendLine("    }")
         "$address, (size_t)$size"

@@ -18,6 +18,7 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSetContainer
 
 private const val APP = "com.android.application"
 private const val LIBRARY = "com.android.library"
+internal const val MIN_ANDROID_API = 28
 
 class BloodAndroidPlugin : Plugin<Project> {
     override fun apply(project: Project) = with(project) {
@@ -121,7 +122,7 @@ private object AndroidTargets {
         val nativeName = namespace.zip(name, ::androidLibraryName)
         val options = module.options
         val ndkRevision = ndk.map { it.file("source.properties") }
-        require(variant.minSdk.apiLevel >= 28) { "Blood requires Android API 28 or newer" }
+        require(variant.minSdk.apiLevel >= MIN_ANDROID_API) { "Blood requires Android API $MIN_ANDROID_API or newer" }
         val suffix = variant.name.replaceFirstChar { it.uppercaseChar() }
         val output = layout.buildDirectory.dir("intermediates/blood/${variant.name}")
         val debug = variant.debuggable

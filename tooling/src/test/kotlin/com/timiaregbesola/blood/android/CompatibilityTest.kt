@@ -118,15 +118,17 @@ class CompatibilityTest {
     }
 
     private fun writeProject(agp: String, agp8: Boolean, kotlin: String, modules: List<String>) {
+        val androidPlugin = if (agp8) """kotlin("android") version "$kotlin" apply false""" else ""
         project.root.resolve("settings.gradle.kts").appendText(
-            (modules + "app").joinToString("") { "include(\":$it\")\n" })
+            (modules + "app").joinToString("\n", postfix = "\n") { """include(":$it")""" }
+        )
         write("build.gradle.kts", """
             plugins {
                 id("com.android.application") version "$agp" apply false
                 id("com.android.library") version "$agp" apply false
                 id("com.android.kotlin.multiplatform.library") version "$agp" apply false
                 kotlin("multiplatform") version "$kotlin" apply false
-                ${if (agp8) "kotlin(\"android\") version \"$kotlin\" apply false" else ""}
+                $androidPlugin
                 id("com.timiaregbesola.blood.android") version "$version" apply false
                 id("com.timiaregbesola.blood") version "$version" apply false
             }

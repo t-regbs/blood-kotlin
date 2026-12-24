@@ -3,9 +3,14 @@ package com.timiaregbesola.blood.android
 import java.security.MessageDigest
 import java.util.HexFormat
 
+private const val LIBRARY_NAME_PREFIX_LENGTH = 40
+private const val LIBRARY_DIGEST_BYTES = 12
+private const val MAX_JVM_INSTANCE_ARGUMENTS = 254
+
 internal fun androidLibraryName(namespace: String, packageName: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest("$namespace:$packageName".toByteArray())
-    return "blood_${packageName.take(40)}_${HexFormat.of().formatHex(digest, 0, 12)}"
+    val suffix = HexFormat.of().formatHex(digest, 0, LIBRARY_DIGEST_BYTES)
+    return "blood_${packageName.take(LIBRARY_NAME_PREFIX_LENGTH)}_$suffix"
 }
 
 data class Generated(val kotlin: String, val c: String, val rules: String, val className: String)
@@ -98,7 +103,8 @@ object Bindings {
                     appendLine("        kotlin.require($n.isDirect && !$n.isReadOnly && $n.capacity() > 0 &&")
                     appendLine("            $n.position() == 0 && $n.limit() == $n.capacity() &&")
                     appendLine("            $n.order() == java.nio.ByteOrder.LITTLE_ENDIAN) {")
-                    appendLine("            \"${export.symbol}: $n must be a non-empty, writable direct little-endian buffer at position 0 with limit == capacity\"")
+                    append("            \"${export.symbol}: $n must be a non-empty, writable direct little-endian buffer")
+                    appendLine(" at position 0 with limit == capacity\"")
                     appendLine("        }")
                 }
                 appendLine("        return ${export.native}($args)")
@@ -124,7 +130,7 @@ object Bindings {
     private val hookNames = hooks.map { it.substringBefore("(").substringAfterLast(" ").trimStart('*') }
     private const val SUPPORTED = "Use i32, f32, a void result or one explicitly enabled mut [u8] parameter."
 
-    private fun parseHeader(header: String, buffers: Set<String>, format: HeaderFormat): List<Export> {
+    private fun headerDeclarations(header: String, format: HeaderFormat): List<String> {
         val lines = comment.replace(header, " ").lines().map { it.trim() }.filter { it.isNotEmpty() }
         val guard = lines.firstOrNull()?.removePrefix("#ifndef ").orEmpty()
         require(identifier.matches(guard)) { "Expected a guarded Blood --emit-header file" }
@@ -150,6 +156,11 @@ object Bindings {
         }
         val declarations = lines.drop(start.size).dropLast(end.size)
         require(declarations.isNotEmpty()) { "No Blood @export functions in header" }
+        return declarations
+    }
+
+    private fun parseHeader(header: String, buffers: Set<String>, format: HeaderFormat): List<Export> {
+        val declarations = headerDeclarations(header, format)
         val allBuffers = "*" in buffers
         require(!allBuffers || buffers.size == 1) { "Use either '*' or individual export names in mutableBuffers" }
         val exports = declarations.map { line ->
@@ -205,7 +216,7 @@ object Bindings {
             }
             args += arg
         }
-        require(args.size < 255) { "Export '$symbol' exceeds the JVM instance method argument limit" }
+        require(args.size <= MAX_JVM_INSTANCE_ARGUMENTS) { "Export '$symbol' exceeds the JVM instance method argument limit" }
         return args
     }
 

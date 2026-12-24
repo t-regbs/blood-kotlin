@@ -52,7 +52,7 @@ internal class FluxSurface(
         resumed = false
         schedule()
         cancelGrip()
-        onGlThread { it.resetTime() }
+        queueEvent { glLoop.resetTime() }
         super.onPause()
     }
 
@@ -83,22 +83,20 @@ internal class FluxSurface(
         when {
             next.restartId != previous.restartId -> {
                 cancelGrip()
-                onGlThread { it.restart(next.replay) }
+                queueEvent { glLoop.restart(next.replay) }
             }
             next.paused && !previous.paused -> {
                 cancelGrip()
-                onGlThread { it.setPaused(true) }
+                queueEvent { glLoop.setPaused(true) }
             }
             next.replay == Replay.LIVE && (previous.replay != Replay.LIVE || next.stopAt != previous.stopAt) ->
-                onGlThread { it.live() }
-            !next.paused && previous.paused -> onGlThread { it.setPaused(false) }
+                queueEvent { glLoop.live() }
+            !next.paused && previous.paused -> queueEvent { glLoop.setPaused(false) }
         }
         schedule()
     }
 
-    private fun onGlThread(action: (FrameLoop) -> Unit) = queueEvent { action(glLoop) }
-
-    private fun input(gesture: Gesture) = onGlThread { it.enqueue(gesture) }
+    private fun input(gesture: Gesture) = queueEvent { glLoop.enqueue(gesture) }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -115,8 +113,7 @@ internal class FluxSurface(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (state.fault != null) return false
-        val action = event.actionMasked
-        when (action) {
+        when (event.actionMasked) {
             MotionEvent.ACTION_CANCEL -> {
                 cancelGrip()
                 return true
@@ -128,12 +125,17 @@ internal class FluxSurface(
             }
         }
         val pointer = event.findPointerIndex(finger)
-        if (pointer < 0) return false
+        val tracking = pointer >= 0
+        if (tracking) trackPointer(event, pointer)
+        return tracking
+    }
+
+    private fun trackPointer(event: MotionEvent, pointer: Int) {
         val screenX = event.getX(pointer)
         val screenY = event.getY(pointer)
         val x = viewport.worldX(screenX, screenY)
         val y = viewport.worldY(screenX, screenY)
-        when (action) {
+        when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> input(Gesture(Action.DOWN, x, y))
             MotionEvent.ACTION_MOVE -> {
                 val dt = maxOf(1, event.eventTime - lastTime) * .06f
@@ -145,18 +147,17 @@ internal class FluxSurface(
                 input(Gesture(Action.MOVE, x, y, vx, vy))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                if (event.actionIndex != pointer) return true
+                if (event.actionIndex != pointer) return
                 val tap = event.eventTime - event.downTime < 235 && travel < 3f
                 input(Gesture(if (tap) Action.TAP else Action.UP, x, y))
                 finger = MotionEvent.INVALID_POINTER_ID
                 if (tap) performClick()
             }
-            else -> return true
+            else -> return
         }
         lastX = x
         lastY = y
         lastTime = event.eventTime
-        return true
     }
 
     override fun performClick(): Boolean {
@@ -222,51 +223,57 @@ internal class FluxSurface(
             renderer?.resize(view)
         }
 
-        override fun onDrawFrame(gl: GL10?) = guarded {
-            val gpu = renderer ?: return@guarded
-            if (!failed && (!frozen || reset)) {
-                val now = System.nanoTime()
-                val delta = if (previous == 0L) 0L else now - previous
-                previous = now
-                val rate = if (frame.tick < 111) .74 else 1.0
-                debt += min(delta, 50_000_000L) * rate * 60.0 / 1e9
-                val ticks = when {
-                    reset -> 0
-                    stopAt >= 0 -> min(3, stopAt - frame.tick)
-                    else -> debt.toInt().coerceIn(0, 3)
+        override fun onDrawFrame(gl: GL10?) {
+            val gpu = renderer ?: return
+            if (!failed && (!frozen || reset)) guarded { advanceSimulation() }
+            guarded {
+                if (upload && !failed) {
+                    gpu.upload(frame)
+                    upload = false
                 }
-                if (stopAt < 0) debt -= ticks
-                if (reset || ticks > 0 || events.isNotEmpty()) {
-                    val x = controls.x
-                    val y = controls.y
-                    try {
-                        frame.advance(ticks, mode, reset, events.removeFirstOrNull(),
-                            view.vectorX(x, y), view.vectorY(x, y))
-                    } catch (e: Exception) {
-                        gpu.drawUploadedMesh()
-                        throw e
-                    }
-                    if (reset || frame.tick == stopAt) {
-                        Log.i(TAG, "$mode tick=${frame.tick} vertices=${frame.vertexCount} " +
-                            "indices=${frame.indexCount} beads=${frame.beadCount}")
-                    }
-                    reset = false
-                    upload = true
-                    if (frame.tick == stopAt) {
-                        frozen = true
-                        stopAt = -1
-                        resetTime()
-                        post { onEvent(FluxEvent.ReachedTick) }
-                    }
-                }
+                gpu.drawUploadedMesh()
             }
-            if (upload && !failed) {
-                gpu.upload(frame)
-                upload = false
-            }
-            gpu.drawUploadedMesh()
         }
 
+        private fun advanceSimulation() {
+            val now = System.nanoTime()
+            val delta = if (previous == 0L) 0L else now - previous
+            previous = now
+            val rate = if (frame.tick < 111) .74 else 1.0
+            debt += min(delta, 50_000_000L) * rate * 60.0 / 1e9
+            val ticks = when {
+                reset -> 0
+                stopAt >= 0 -> min(3, stopAt - frame.tick)
+                else -> debt.toInt().coerceIn(0, 3)
+            }
+            if (stopAt < 0) debt -= ticks
+            if (!reset && ticks <= 0 && events.isEmpty()) return
+
+            val x = controls.x
+            val y = controls.y
+            frame.advance(
+                ticks, mode, reset, events.removeFirstOrNull(),
+                view.vectorX(x, y), view.vectorY(x, y),
+            )
+            if (reset || frame.tick == stopAt) {
+                Log.i(
+                    TAG,
+                    "$mode tick=${frame.tick} vertices=${frame.vertexCount} " +
+                        "indices=${frame.indexCount} beads=${frame.beadCount}",
+                )
+            }
+            reset = false
+            upload = true
+            if (frame.tick == stopAt) {
+                frozen = true
+                stopAt = -1
+                resetTime()
+                post { onEvent(FluxEvent.ReachedTick) }
+            }
+        }
+
+        // A native or renderer failure must reach the retry UI without terminating the GL thread.
+        @Suppress("TooGenericExceptionCaught")
         private inline fun guarded(block: () -> Unit) {
             try {
                 block()

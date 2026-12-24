@@ -87,7 +87,8 @@ internal fun nativeSource(namespace: String, className: String, exports: List<Ex
     appendLine("public actual object $className {")
     appendLine("    private fun _checkTrap(symbol: kotlin.String) {")
     appendLine("        val code = _trapCode()")
-    appendLine("        if (code != 0) throw kotlin.IllegalStateException(\"\$symbol trapped (code \$code): \${_trapMessage()?.toKString()}\")")
+    append("        if (code != 0) throw kotlin.IllegalStateException(")
+    appendLine("\"\$symbol trapped (code \$code): \${_trapMessage()?.toKString()}\")")
     appendLine("    }")
     for (export in exports) {
         val buffer = export.args.singleOrNull { it.type == AbiType.BUFFER }?.name

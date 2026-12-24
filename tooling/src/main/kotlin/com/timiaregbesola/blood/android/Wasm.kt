@@ -47,8 +47,7 @@ internal fun wasmSource(namespace: String, className: String, exports: List<Expo
     appendLine("package $namespace")
     appendLine()
     if (buffers) {
-        appendLine("private fun _copyBytes(src: kotlin.js.JsAny, from: kotlin.Int, dst: kotlin.js.JsAny, to: kotlin.Int, size: kotlin.Int): kotlin.Unit =")
-        appendLine("    js(\"new Uint8Array(dst.buffer, to >>> 0, size).set(new Uint8Array(src.buffer, from >>> 0, size))\")")
+        appendLine(copyBytesHelper)
         appendLine()
     }
     appendLine("private external interface ${className}Exports : kotlin.js.JsAny {")
@@ -100,6 +99,11 @@ internal fun wasmSource(namespace: String, className: String, exports: List<Expo
     }
     appendLine("}")
 }
+
+private val copyBytesHelper = """
+    private fun _copyBytes(src: kotlin.js.JsAny, from: kotlin.Int, dst: kotlin.js.JsAny, to: kotlin.Int, size: kotlin.Int): kotlin.Unit =
+        js("new Uint8Array(dst.buffer, to >>> 0, size).set(new Uint8Array(src.buffer, from >>> 0, size))")
+""".trimIndent()
 
 // Kotlin and Blood use different linear memories. Recreate both views after the call in case memory grew.
 private val bufferHelper = """

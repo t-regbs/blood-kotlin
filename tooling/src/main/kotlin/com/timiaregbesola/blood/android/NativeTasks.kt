@@ -41,9 +41,8 @@ internal fun singleBloodModule(directory: Directory): Provider<String> =
         it.include("**/*.blood")
         it.exclude(".blood/**")
     }.elements.map { files ->
-        val file = files.singleOrNull()?.asFile
-        if (file == null || file.parentFile != directory.asFile || file.name == "workspace.blood" ||
-            !file.nameWithoutExtension.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
+        val file = files.singleOrNull()?.asFile?.takeIf { it.parentFile == directory.asFile && it.name != "workspace.blood" }
+        if (file == null || !file.nameWithoutExtension.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
             throw GradleException("Add one file such as ${directory.asFile}/probe.blood or define a full package with package.blood.")
         }
         file.nameWithoutExtension
@@ -201,7 +200,7 @@ abstract class LinkBridge : DefaultTask() {
         check(clang.canExecute()) { "Missing macOS NDK Clang at $clang. Install the module's ndkVersion." }
         val out = temporaryDir.resolve(bridge.get().asFile.name)
         exec.exec {
-            it.commandLine(clang, "--target=aarch64-linux-android28", "-shared", "-fPIC", "-fvisibility=hidden",
+            it.commandLine(clang, "--target=aarch64-linux-android$MIN_ANDROID_API", "-shared", "-fPIC", "-fvisibility=hidden",
                 if (development.get()) "-g" else "-O2", "-Wall", "-Wextra", "-Werror",
                 "-Wl,-z,defs", "-Wl,-z,max-page-size=16384", "-Wl,-soname,${out.name}",
                 "-iquote", header.get().asFile.parent, source.get().asFile,

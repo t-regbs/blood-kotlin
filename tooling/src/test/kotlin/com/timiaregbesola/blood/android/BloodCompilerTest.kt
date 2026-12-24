@@ -23,7 +23,13 @@ class BloodCompilerTest {
 
     private fun compiler(file: File, version: String = BLOOD_VERSION) = file.apply {
         parentFile.mkdirs()
-        writeText("#!/bin/sh\n[ \"\$1\" = --version ] || exit 1\necho 'blood $version (test)'\n")
+        writeText(
+            """
+            #!/bin/sh
+            [ "$1" = --version ] || exit 1
+            echo 'blood $version (test)'
+            """.trimIndent() + "\n"
+        )
         check(setExecutable(true))
     }
 

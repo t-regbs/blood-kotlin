@@ -40,7 +40,7 @@ class BindingsTest {
         assertEquals("Probe", actual.className)
         assertEquals("-keep class com.timiaregbesola.blood.probe.blood.Probe { private native <methods>; }\n", actual.rules)
         assertTrue(actual.kotlin.contains("package com.timiaregbesola.blood.probe.blood"))
-        assertTrue(actual.kotlin.contains("System.loadLibrary(\"blood_probe_7496f5aca8d82a8d8607b6b1_jni\")"))
+        assertTrue(actual.kotlin.contains("""System.loadLibrary("blood_probe_d9d25066b5bf105754a179de_jni")"""))
         assertTrue(actual.kotlin.contains("public fun checkedDivide(a: kotlin.Int, b: kotlin.Int): kotlin.Int"))
         assertTrue(actual.kotlin.contains("private external fun native_scale(x: kotlin.Float): kotlin.Float"))
         assertTrue(actual.kotlin.contains("fillBuffer(n: kotlin.Int, data: java.nio.ByteBuffer)"))
@@ -60,7 +60,7 @@ class BindingsTest {
     fun `functions can take no arguments and return nothing`() {
         val g = generate(header.replace(scale, "extern void reset_scene(void);"))
         assertTrue(g.kotlin.contains("fun resetScene(): kotlin.Unit"))
-        assertTrue(g.c.contains("\"native_reset_scene\", \"()V\""))
+        assertTrue("""{"native_reset_scene", "()V",""" in g.c)
         assertTrue(g.c.contains("    reset_scene();\n    blood_kotlin_jni_check(bk_env, \"reset_scene\");"))
     }
 
@@ -90,7 +90,7 @@ class BindingsTest {
     fun `a signature change updates both Kotlin and JNI`() {
         val g = generate(header.replace("add(int32_t a, int32_t b)", "add(int32_t a, int32_t b, int32_t c)"))
         assertTrue(g.kotlin.contains("add(a: kotlin.Int, b: kotlin.Int, c: kotlin.Int)"))
-        assertTrue(g.c.contains("\"native_add\", \"(III)I\""))
+        assertTrue("""{"native_add", "(III)I",""" in g.c)
         assertTrue(g.c.contains("add(bk_0, bk_1, bk_2)"))
     }
 

@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 internal const val BLOOD_VERSION = "0.0.19"
+private const val VERSION_TIMEOUT_SECONDS = 5L
+private const val INSTALL_LOCK_RETRY_MILLIS = 100L
 private const val ARCHIVE = "blood-$BLOOD_VERSION-macos-arm64.tar.gz"
 private const val DOWNLOAD = "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$ARCHIVE"
 private const val SHA256 = "7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128"
@@ -99,7 +101,7 @@ private fun compilerVersion(file: File): String? {
             .directory(file.parentFile)
             .redirectErrorStream(true)
             .start()
-        if (!process.waitFor(5, TimeUnit.SECONDS)) {
+        if (!process.waitFor(VERSION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             return null
         }
@@ -118,7 +120,7 @@ internal fun <T> withInstallLock(lockFile: File, action: () -> T): T {
         while (true) {
             val lock = try { channel.lock() } catch (_: OverlappingFileLockException) { null }
             if (lock != null) return lock.use { action() }
-            Thread.sleep(100)
+            Thread.sleep(INSTALL_LOCK_RETRY_MILLIS)
         }
     }
 }
@@ -199,11 +201,7 @@ internal fun installTool(
         try {
             val archive = work.resolve(archiveName)
             download(archive)
-            val digest = MessageDigest.getInstance("SHA-256")
-            DigestInputStream(archive.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
-            if (HexFormat.of().formatHex(digest.digest()) != expectedHash) {
-                throw GradleException("SHA-256 mismatch for $archiveName. Refusing to unpack the download.")
-            }
+            verifyArchive(archive, expectedHash)
             val staged = work.resolve("bin").also { it.mkdir() }
             unpack(archive, staged)
             if (!ready(staged)) throw GradleException("Missing files for $tool in $archiveName")
@@ -211,5 +209,13 @@ internal fun installTool(
         } finally {
             work.deleteRecursively()
         }
+    }
+}
+
+private fun verifyArchive(archive: File, expectedHash: String) {
+    val digest = MessageDigest.getInstance("SHA-256")
+    DigestInputStream(archive.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+    if (HexFormat.of().formatHex(digest.digest()) != expectedHash) {
+        throw GradleException("SHA-256 mismatch for ${archive.name}. Refusing to unpack the download.")
     }
 }

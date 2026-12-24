@@ -80,7 +80,9 @@ internal fun ensureNdk(sdk: File, version: String, download: Boolean, install: (
             .map { it.resolve("bin/sdkmanager") }.firstOrNull { it.isFile && it.canExecute() }
             ?: throw GradleException("Use Android Studio's SDK Manager to install Android SDK Command-line Tools or NDK $version in $sdk.")
         if (install(manager) != 0 || !ready()) {
-            throw GradleException("Could not install Android NDK $version in $sdk. Check network access and SDK licenses in Android Studio's SDK Manager.")
+            throw GradleException(
+                "Could not install Android NDK $version in $sdk. Check network access and SDK licenses in Android Studio's SDK Manager."
+            )
         }
     }
 }
