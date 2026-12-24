@@ -1,28 +1,44 @@
 # Blood for Kotlin
 
-Call [Blood](https://github.com/anomalyco/blood) functions from Android or Kotlin Multiplatform. The Gradle plugin compiles your Blood code, generates Kotlin bindings for each `@export`, and packages the binaries.
+Write [Blood](https://github.com/anomalyco/blood) in an Android or Kotlin Multiplatform module and call it from Kotlin. Gradle compiles the Blood source, generates a Kotlin method for each `@export`, and packages the binaries.
 
-## Call Blood from Android
+## Install from Maven Central
 
-On an Apple Silicon Mac, check that `pluginManagement.repositories` in `settings.gradle.kts` includes `mavenCentral()`. Gradle reuses Blood 0.0.19 or downloads it on the first build. See the [setup guide](docs/installation.md) for requirements and local builds.
+Both plugins are available on [Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/blood-android-gradle-plugin/0.1.0). You can use them in an existing project without cloning this repository. Gradle reuses Blood 0.0.19 if installed or downloads and verifies it on the first build.
 
-Add the plugin to your app's `build.gradle.kts`.
+Build on an Apple Silicon Mac with macOS 15 or later, an ARM64 JDK 17 or later, and the Xcode Command Line Tools. Android builds require `minSdk` 28 or higher and support only `arm64-v8a`. See the [setup guide](docs/installation.md) for NDK setup, Apple targets and tested Gradle versions.
+
+In `settings.gradle.kts`, add `mavenCentral()` to the **plugin repositories**. Keep your existing repositories.
 
 ```kotlin
-plugins {
-    id("com.android.application")
-    id("com.timiaregbesola.blood.android") version "0.1.0"
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 ```
 
-Create `src/main/blood/probe.blood` in the app module.
+Choose one plugin per module. Add the matching line to the existing `plugins` block in that module's `build.gradle.kts`.
+
+| Module | Gradle Kotlin DSL | Blood source file |
+| --- | --- | --- |
+| [Android app or library](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/com.timiaregbesola.blood.android.gradle.plugin/0.1.0) | `id("com.timiaregbesola.blood.android") version "0.1.0"` | `src/main/blood/probe.blood` |
+| [Kotlin Multiplatform library](https://central.sonatype.com/artifact/com.timiaregbesola.blood/com.timiaregbesola.blood.gradle.plugin/0.1.0) | `id("com.timiaregbesola.blood") version "0.1.0"` | `src/commonMain/blood/probe.blood` |
+
+If only a library applies Blood, [set the ARM64 ABI filter](docs/installation.md#2-choose-one-plugin-per-module) in the consuming Android app.
+
+## Call an exported function
+
+Create `probe.blood` at the path for your module.
 
 ```blood
 @export("add")
 pub fn add(a: i32, b: i32) -> i32 { a + b }
 ```
 
-For an app with the namespace `example.app`, call the generated object in Kotlin.
+Gradle generates `Probe` from the filename and `add` from the export. An Android app with the namespace `example.app` can call it from Kotlin.
 
 ```kotlin
 import example.app.blood.Probe
@@ -30,19 +46,19 @@ import example.app.blood.Probe
 val sum = Probe.add(2, 3)
 ```
 
-Press **Run** in Android Studio. The call returns `5`. Edit the expression in Blood to `a + b + 1` and run again. The same Kotlin call returns `6`.
+In Kotlin Multiplatform, import `blood.Probe` in `commonMain` and use the same call.
 
-For shared Kotlin code, apply `com.timiaregbesola.blood` in the KMP module. Put the same file in `src/commonMain/blood` and import `blood.Probe`. See [supported targets and setup](docs/installation.md) and [how the bindings work](docs/architecture.md).
+Sync Gradle and press **Run** in Android Studio. The call returns `5`. Change the Blood expression to `a + b + 1` and run again. The same Kotlin call returns `6`. See [how the bindings work](docs/architecture.md).
 
 ## Run the samples
 
-Open the repository in Android Studio and select an ARM64 device with Android 9 or later. The samples use Android SDK 37.1 and NDK 29.0.14206865.
+The two Android samples use the plugin source in this checkout. Open the repository in Android Studio and select an ARM64 device with Android 9 or later. The samples use Android SDK 37.1 and NDK 29.0.14206865.
 
 | Sample | What to try |
 | --- | --- |
 | [Probe](samples/probe) | Run the app and compare the [Blood exports](samples/probe/src/main/blood/src/lib.blood) with the [Kotlin calls](samples/probe/src/main/kotlin/com/timiaregbesola/blood/probe/ProbeViewModel.kt). |
 | [Mini Flux](samples/mini-flux) | Drag the liquid or tap **Splash**. Blood updates the mesh. OpenGL draws it behind the Compose controls. |
-| [Multiplatform](samples/multiplatform) | Open the separate project to run one shared Kotlin caller on Android, desktop JVM, macOS, iOS, and Wasm. |
+| [Multiplatform](samples/multiplatform) | Open this separate project to try the published plugin on Android, desktop JVM, macOS and Wasm. It also builds an iOS framework and runs tests on the iOS simulator. |
 
 ## Build and test
 

@@ -4,14 +4,9 @@ The [Blood package](shared/src/commonMain/blood/probe.blood) exports `multiply`.
 
 The sample follows [JetBrains' recommended project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-project-recommended-structure.html). Each app depends on `shared`. Only `shared` applies the Blood plugin. Only `androidApp` needs Compose.
 
-Open `samples/multiplatform` as a separate project in Android Studio. Gradle resolves the plugin from Maven Central by default. To test a local build before publication, run the following commands at the repository root.
+Open `samples/multiplatform` as a separate project in Android Studio. Keep the full checkout because the sample shares the root version catalog and Gradle wrapper. Gradle resolves the [Blood plugin from Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood/com.timiaregbesola.blood.gradle.plugin/0.1.0) by default.
 
-```sh
-./gradlew -p tooling publishAllPublicationsToStagingRepository
-./gradlew -p samples/multiplatform -PbloodRepository="$PWD/tooling/build/repository" :desktopApp:run
-```
-
-For Android Studio, set `bloodRepository` to that absolute repository path in your user Gradle properties while testing locally. Select **androidApp** and press **Run** on an ARM64 Android device. The screen shows **Blood result = 42**.
+Select **androidApp** and press **Run** on an ARM64 Android device. The screen shows **Blood result = 42**.
 
 To run another target, use one of these commands at the repository root.
 
@@ -26,5 +21,16 @@ To run another target, use one of these commands at the repository root.
 Change `a * b` to `a * b + 1` in `probe.blood` and run the app again. The result changes to `43`. Restore the expression before running `./gradlew -p samples/multiplatform :shared:allTests`.
 
 The iOS target produces a framework for a host app. Use `./gradlew -p samples/multiplatform :shared:linkDebugFrameworkIosArm64` to build it.
+
+## Test a local change to the plugin
+
+Run these commands at the repository root.
+
+```sh
+./gradlew -p tooling publishAllPublicationsToStagingRepository
+./gradlew -p samples/multiplatform -PbloodRepository="$PWD/tooling/build/repository" :desktopApp:run
+```
+
+For Android Studio, set `bloodRepository` to that absolute repository path in your user Gradle properties. Remove the property to switch back to Maven Central.
 
 To use the [distribution ZIP](../../docs/installation.md), pass `-PbloodRepository=/absolute/path/to/repository` to Gradle.
