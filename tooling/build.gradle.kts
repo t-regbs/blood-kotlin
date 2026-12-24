@@ -1,11 +1,11 @@
 plugins {
-    kotlin("jvm") version "2.4.20"
+    alias(libs.plugins.kotlin.jvm)
     `java-gradle-plugin`
     `maven-publish`
 }
 
 group = "com.timilehinaregbesola.blood.android"
-version = providers.gradleProperty("bloodVersion").getOrElse("0.1.0-dev")
+version = providers.gradleProperty("bloodVersion").orElse(libs.versions.blood).get()
 
 repositories {
     google()
@@ -16,12 +16,12 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     // The consuming Gradle and Android plugins provide these APIs at runtime.
-    compileOnly(kotlin("stdlib"))
-    compileOnly(kotlin("gradle-plugin-api"))
-    compileOnly(kotlin("gradle-plugin"))
-    compileOnly("com.android.tools.build:gradle-api:9.4.1")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation(kotlin("test-junit"))
+    compileOnly(libs.kotlin.stdlib)
+    compileOnly(libs.kotlin.gradlePluginApi)
+    compileOnly(libs.kotlin.gradlePlugin)
+    compileOnly(libs.android.gradle.api)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.testJunit)
 }
 
 tasks.test {

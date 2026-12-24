@@ -1,12 +1,12 @@
 plugins {
-    id("com.android.application")
-    id("com.timilehinaregbesola.blood.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.blood.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "com.timilehinaregbesola.blood.miniflux"
-    ndkVersion = "29.0.14206865"
+    ndkVersion = libs.versions.ndk.get()
     compileSdk = 37
     compileSdkMinor = 1
     defaultConfig {
@@ -26,11 +26,8 @@ android {
 }
 
 dependencies {
-    androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    androidTestImplementation("androidx.test:runner:1.7.0")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.ui:ui:1.13.0")
-    implementation("androidx.compose.foundation:foundation:1.13.0")
+    implementation(libs.bundles.android.compose)
+    androidTestImplementation(libs.bundles.android.test)
 }
 
 blood {

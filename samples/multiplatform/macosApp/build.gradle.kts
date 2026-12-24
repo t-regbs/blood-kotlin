@@ -1,4 +1,4 @@
-plugins { kotlin("multiplatform") }
+plugins { alias(libs.plugins.kotlin.multiplatform) }
 
 kotlin {
     macosArm64 {

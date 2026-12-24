@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
-plugins { kotlin("multiplatform") }
+plugins { alias(libs.plugins.kotlin.multiplatform) }
 
 kotlin {
     @OptIn(ExperimentalWasmDsl::class)

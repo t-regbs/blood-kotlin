@@ -1,13 +1,13 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "example.multiplatform"
     compileSdk = 37
     compileSdkMinor = 1
-    ndkVersion = "29.0.14206865"
+    ndkVersion = libs.versions.ndk.get()
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -22,7 +22,5 @@ android {
 
 dependencies {
     implementation(project(":shared"))
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.ui:ui:1.13.0")
-    implementation("androidx.compose.foundation:foundation:1.13.0")
+    implementation(libs.bundles.android.compose)
 }
