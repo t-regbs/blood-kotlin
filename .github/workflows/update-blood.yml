@@ -1,0 +1,52 @@
+name: Update Blood compiler
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: update-blood-compiler
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Propose the latest Blood release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/update_blood.py)
+          if [[ -z "$version" ]]; then exit 0; fi
+
+          branch="automation/blood-$version"
+          # Respect closed PRs and any compatibility fixes added during review.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/pulls" --method GET \
+            -f head="$GITHUB_REPOSITORY_OWNER:$branch" -f state=all --jq '.[0].html_url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Already proposed Blood $version in $existing"
+            exit 0
+          fi
+
+          title="Update the Blood compiler to $version"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "$title" -- tooling/src/main/kotlin/com/timiaregbesola/blood/android/BloodCompiler.kt
+          # Retry interrupted PR creation only if the branch still has exactly this update.
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [[ -n "$remote" ]]; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            git diff --exit-code HEAD FETCH_HEAD
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+
+          gh pr create --base main --head "$branch" --title "$title" --body \
+            "Updates the compiler and macOS ARM64 checksum from [Blood $version](https://github.com/anomalyco/blood/releases/tag/v$version).
+
+          Review the release notes and approve the Build and test workflow before merging. The Gradle plugin version is unchanged."

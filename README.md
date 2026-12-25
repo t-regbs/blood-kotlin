@@ -6,7 +6,7 @@ Write [Blood](https://github.com/anomalyco/blood) in an Android or Kotlin Multip
 
 ## Install from Maven Central
 
-Both plugins are available on [Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/blood-android-gradle-plugin/0.1.0). You can use them in an existing project without cloning this repository. Gradle reuses Blood 0.0.19 if installed or downloads and verifies it on the first build.
+Both plugins are available on [Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/blood-android-gradle-plugin/0.1.0). You can use them in an existing project without cloning this repository. Plugin version 0.1.0 requires Blood 0.0.19. Gradle reuses a matching compiler or downloads and verifies it on the first build.
 
 Build on an Apple Silicon Mac with macOS 15 or later, an ARM64 JDK 17 or later, and the Xcode Command Line Tools. Android builds require `minSdk` 28 or higher and support only `arm64-v8a`. See the [setup guide](docs/installation.md) for NDK setup, Apple targets and tested Gradle versions.
 
@@ -81,6 +81,12 @@ Run these commands at the repository root. The functional tests also need Androi
 ```
 
 Detekt checks the plugin and samples with [Compose Rules](https://github.com/mrmans0n/compose-rules). The tooling build tests AGP 8 and 9 and writes the ZIP to `tooling/build/distributions`. The last command runs the Probe and Mini Flux tests on a connected ARM64 device.
+
+## Update the Blood compiler
+
+Both plugins in this checkout share the [compiler version and macOS ARM64 checksum](tooling/src/main/kotlin/com/timiaregbesola/blood/android/BloodCompiler.kt#L29-L30). The [Update Blood compiler workflow](.github/workflows/update-blood.yml) checks [upstream releases](https://github.com/anomalyco/blood/releases) daily and can also run manually on `main`. It opens one PR per new release. Closing a PR skips that release.
+
+Review the release notes, select **Approve workflows to run** if GitHub prompts you, and check the Android and multiplatform results before merging. The update leaves published plugins unchanged. To try the same update locally, run `python3 scripts/update_blood.py` with the GitHub CLI signed in, then run the tests above.
 
 ## License
 

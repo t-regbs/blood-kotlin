@@ -126,7 +126,7 @@ Use `mutableBuffers.add("*")` only if every matching pointer and length pair rep
 
 Run `./gradlew :app:prepareBloodCompiler --info` with your module path to see which compiler Gradle selected.
 
-- **Blood.** Gradle checks the project, its shared cache, `PATH`, `BLOOD_HOME`, and common install directories for Blood 0.0.19. If needed, it verifies the release checksum and installs Blood in `$GRADLE_USER_HOME/blood/0.0.19`. Set `blood.executable` in `gradle.properties` to require a specific absolute path. An invalid override fails the build.
+- **Blood.** Each plugin release pins an exact compiler version. Gradle checks the project, its shared cache, `PATH`, `BLOOD_HOME`, and common install directories for that version. If needed, it verifies the release checksum and installs Blood in `$GRADLE_USER_HOME/blood/<version>`. Set `blood.executable` in `gradle.properties` to use an absolute path. An override must report the pinned version.
 - **Android NDK.** Gradle respects `ndkVersion`, `ndkPath`, and local `ndk.dir` settings. The dedicated KMP Android plugin defaults to `29.0.14206865`. To let Gradle install a missing NDK, install Android SDK Command-line Tools and accept the SDK licenses. To disable installation, set `android.builder.sdkDownload=false`.
 - **Wasm.** The plugin checks `BLOOD_WASM_LD`, `PATH`, Homebrew, installed NDKs, and Kotlin/Native for a linker. It uses Clang from the same directory when available. If needed, it downloads and verifies the [WASI SDK 27 linker](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-27).
 

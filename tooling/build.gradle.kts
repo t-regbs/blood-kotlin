@@ -31,10 +31,13 @@ tasks.test {
         dependsOn("publishAllPublicationsToStagingRepository")
         systemProperty("blood.repository", layout.buildDirectory.dir("repository").get().asFile.toURI())
         systemProperty("blood.version", project.version.toString())
+        providers.gradleProperty("blood.executable").orNull?.let { systemProperty("blood.compiler", it) }
+        // TestKit projects live outside the checkout. Let normal discovery skip stale local compilers.
+        val bin = rootDir.resolve("../.tools/blood/bin")
+        if (bin.resolve("blood").canExecute()) {
+            environment("PATH", System.getenv("PATH") + File.pathSeparator + bin.canonicalPath)
+        }
     }
-    val checkout = rootDir.resolve("../.tools/blood/bin/blood")
-    val compiler = providers.gradleProperty("blood.executable").orNull ?: checkout.takeIf { it.canExecute() }?.canonicalPath
-    if (compiler != null) systemProperty("blood.compiler", compiler)
 }
 
 gradlePlugin {

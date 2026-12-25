@@ -115,7 +115,7 @@ object Bindings {
         appendLine("}")
     }
 
-    // Blood v0.0.19 prints one declaration per line. Reject unfamiliar scaffolding or ABI changes.
+    // Blood prints one declaration per line. Reject unfamiliar scaffolding or ABI changes.
     private val comment = Regex("""(?s)/\*.*?\*/""")
     private val prototype = Regex("""extern (\w+) ([A-Za-z_]\w*)\(([^()]*)\);""")
     private val scalar = Regex("""(int32_t|float) ([A-Za-z_]\w*)""")
