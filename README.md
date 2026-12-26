@@ -82,6 +82,10 @@ Run these commands at the repository root. The functional tests also need Androi
 
 Detekt checks the plugin and samples with [Compose Rules](https://github.com/mrmans0n/compose-rules). The tooling build tests AGP 8 and 9 and writes the ZIP to `tooling/build/distributions`. The last command runs the Probe and Mini Flux tests on a connected ARM64 device.
 
+[Build and test](.github/workflows/android.yml) runs automation tests, plugin validation, unit tests, Detekt and packaging on Linux for every PR and push to `main`. Changes to the plugins, samples, Gradle build or build workflow also run functional tests, Android builds and the multiplatform sample on Apple Silicon. A validated release PR runs on Linux. Its merge to `main` must pass the macOS checks before publication.
+
+If GitHub reports that it could not assign a hosted runner and no steps ran, the [recovery workflow](.github/workflows/retry-runner.yml) retries the affected check up to twice. For build failures or interrupted publishing, inspect the failed step and follow the [release recovery guide](docs/releasing.md#recover-an-interrupted-release) if needed.
+
 ## Update the Blood compiler
 
 Both plugins in this checkout share the [compiler version and macOS ARM64 checksum](tooling/src/main/kotlin/com/timiaregbesola/blood/android/BloodCompiler.kt#L29-L30). The [Update Blood compiler workflow](.github/workflows/update-blood.yml) checks [upstream releases](https://github.com/anomalyco/blood/releases) daily and can also run manually on `main`. It opens one PR per new release. Closing a PR skips that release.

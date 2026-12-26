@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import release
+from ci import needs_native
 from release import CATALOG, DOCS, check_pr, git, plan, prepare, release_notes
 
 
@@ -55,7 +56,8 @@ class ReleaseTest(unittest.TestCase):
 
     def test_release_requires_an_authorized_merge_and_keeps_docs_in_sync(self):
         pr = self.proposal()
-        check_pr(pr, REPO)
+        self.assertFalse(needs_native({"pull_request": pr}, REPO))
+        self.assertTrue(needs_native({"before": pr["base"]["sha"]}, REPO))
         for name in DOCS:
             text = Path(name).read_text()
             self.assertIn("Plugin version 0.2.0 requires Blood 0.0.23.", text)
@@ -79,7 +81,33 @@ class ReleaseTest(unittest.TestCase):
             with patch.object(release, "merged_prs", return_value=prs), self.assertRaises(ValueError):
                 plan(event, REPO, pr["merge_commit_sha"], "auto")
         with self.assertRaises(ValueError):
-            check_pr(pr | {"user": {"login": "human"}}, REPO)
+            needs_native({"pull_request": pr | {"user": {"login": "human"}}}, REPO)
+
+    def test_ci_checks_the_full_push_and_detects_moves_out_of_native_inputs(self):
+        pr = {"pull_request": {"base": {"sha": self.initial}}}
+        for name in (*DOCS, "scripts/ci.py", "config/detekt.yml", ".github/workflows/retry-runner.yml"):
+            Path(name).parent.mkdir(parents=True, exist_ok=True)
+            Path(name).write_text("Portable changes")
+        docs = self.commit("No native changes")
+        self.assertFalse(needs_native(pr, REPO))
+        self.assertFalse(needs_native({"before": self.initial}, REPO))
+        self.compiler.rename("docs/Compiler.kt")
+        self.commit("Move compiler out of the build")
+        Path("README.md").write_text("More docs")
+        self.commit("Docs at the tip")
+        self.assertTrue(needs_native(pr, REPO))
+        self.assertTrue(needs_native({"before": docs}, REPO))
+
+    def test_ci_runs_native_tests_on_build_changes(self):
+        for name in ("gradle/wrapper/gradle-wrapper.properties", "settings.gradle.kts",
+                     "samples/probe/src/main/blood/lib.blood", ".github/workflows/android.yml", CATALOG):
+            with self.subTest(name=name):
+                before = git("rev-parse", "HEAD")
+                Path(name).parent.mkdir(parents=True, exist_ok=True)
+                with Path(name).open("a") as file:
+                    file.write("Changed build input")
+                self.commit("Change build")
+                self.assertTrue(needs_native({"pull_request": {"base": {"sha": before}}}, REPO))
 
     def test_release_cannot_smuggle_other_dependencies_or_code(self):
         pr = self.proposal()

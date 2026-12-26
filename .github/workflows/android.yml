@@ -8,18 +8,49 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      native: ${{ steps.checks.outputs.native }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test CI, compiler updates and plugin release automation
+        run: python3 -B -m unittest discover -s scripts
+      - name: Check plugin version changes and select native tests
+        id: checks
+        run: python3 -B scripts/ci.py >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Validate plugins, run unit tests and package the distribution
+        run: ./gradlew -p tooling validatePlugins test distributionZip
+      - name: Check Kotlin and Compose
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
+          ./gradlew detekt
+      - name: Unpack the plugin repository
+        run: unzip -q tooling/build/distributions/blood-kotlin-*.zip -d "$RUNNER_TEMP/blood-plugin"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: blood-kotlin
+          path: ${{ runner.temp }}/blood-plugin
+          if-no-files-found: error
+
+  native:
+    needs: linux
+    if: needs.linux.outputs.native == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
-      - name: Test compiler updates and plugin release automation
-        run: python3 -B -m unittest discover -s scripts
-      - name: Check plugin version changes before merging
-        if: github.event_name == 'pull_request'
-        run: python3 -B scripts/release.py check
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -30,25 +61,28 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' \
             'build-tools;35.0.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
-      - name: Test the plugins and multi-module Android builds
-        run: ./gradlew -p tooling validatePlugins test -Pfunctional=true distributionZip
-      - name: Check Kotlin and Compose and build the Android samples and test APKs
-        run: ./gradlew detekt assembleDebug assembleDebugAndroidTest --parallel
+      - name: Run functional tests and multi-module Android builds
+        run: ./gradlew -p tooling test -Pfunctional=true
+      - name: Build the Android samples and test APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --parallel
+      - uses: actions/download-artifact@v8
+        with:
+          name: blood-kotlin
+          path: ${{ runner.temp }}/blood-plugin
       - name: Test the multiplatform sample with the distribution
         run: |
-          unzip -q tooling/build/distributions/blood-kotlin-*.zip -d "$RUNNER_TEMP/blood-plugin"
           export BLOOD_WASM_LD="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld"
           ./gradlew -p samples/multiplatform -PbloodRepository="$RUNNER_TEMP/blood-plugin/repository" \
             :shared:allTests :shared:linkDebugFrameworkIosArm64 :androidApp:assembleDebug \
             :desktopApp:run :macosApp:runDebugExecutableMacosArm64 :webApp:wasmJsNodeDevelopmentRun
-      - uses: actions/upload-artifact@v6
-        with:
-          name: blood-kotlin
-          path: ${{ runner.temp }}/blood-plugin
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify
+    needs: [linux, native]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.linux.result == 'success' &&
+      (needs.native.result == 'success' ||
+       (needs.linux.outputs.native == 'false' && needs.native.result == 'skipped'))
     permissions:
       contents: write
       pull-requests: write
