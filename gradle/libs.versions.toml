@@ -1,7 +1,7 @@
 [versions]
 agp = "9.4.1"
 kotlin = "2.4.20"
-blood = "0.1.0"
+blood = "0.2.0"
 ndk = "29.0.14206865"
 activityCompose = "1.13.0"
 compose = "1.13.0"

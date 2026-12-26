@@ -4,7 +4,7 @@ The [Blood package](shared/src/commonMain/blood/probe.blood) exports `multiply`.
 
 The sample follows [JetBrains' recommended project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-project-recommended-structure.html). Each app depends on `shared`. Only `shared` applies the Blood plugin. Only `androidApp` needs Compose.
 
-Open `samples/multiplatform` as a separate project in Android Studio. Keep the full checkout because the sample shares the root version catalog and Gradle wrapper. Gradle resolves the [Blood plugin from Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood/com.timiaregbesola.blood.gradle.plugin/0.1.0) by default.
+Open `samples/multiplatform` as a separate project in Android Studio. Keep the full checkout because the sample shares the root version catalog and Gradle wrapper. Gradle resolves the [Blood plugin from Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood/com.timiaregbesola.blood.gradle.plugin/0.2.0) by default.
 
 Select **androidApp** and press **Run** on an ARM64 Android device. The screen shows **Blood result = 42**.
 

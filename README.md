@@ -6,7 +6,7 @@ Write [Blood](https://github.com/anomalyco/blood) in an Android or Kotlin Multip
 
 ## Install from Maven Central
 
-Both plugins are available on [Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/blood-android-gradle-plugin/0.1.0). You can use them in an existing project without cloning this repository. Plugin version 0.1.0 requires Blood 0.0.19. Gradle reuses a matching compiler or downloads and verifies it on the first build.
+Both plugins are available on [Maven Central](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/blood-android-gradle-plugin/0.2.0). You can use them in an existing project without cloning this repository. Plugin version 0.2.0 requires Blood 0.0.23. Gradle reuses a matching compiler or downloads and verifies it on the first build.
 
 Build on an Apple Silicon Mac with macOS 15 or later, an ARM64 JDK 17 or later, and the Xcode Command Line Tools. Android builds require `minSdk` 28 or higher and support only `arm64-v8a`. See the [setup guide](docs/installation.md) for NDK setup, Apple targets and tested Gradle versions.
 
@@ -26,8 +26,8 @@ Choose one plugin per module. Add the matching line to the existing `plugins` bl
 
 | Module | Gradle Kotlin DSL | Blood source file |
 | --- | --- | --- |
-| [Android app or library](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/com.timiaregbesola.blood.android.gradle.plugin/0.1.0) | `id("com.timiaregbesola.blood.android") version "0.1.0"` | `src/main/blood/probe.blood` |
-| [Kotlin Multiplatform library](https://central.sonatype.com/artifact/com.timiaregbesola.blood/com.timiaregbesola.blood.gradle.plugin/0.1.0) | `id("com.timiaregbesola.blood") version "0.1.0"` | `src/commonMain/blood/probe.blood` |
+| [Android app or library](https://central.sonatype.com/artifact/com.timiaregbesola.blood.android/com.timiaregbesola.blood.android.gradle.plugin/0.2.0) | `id("com.timiaregbesola.blood.android") version "0.2.0"` | `src/main/blood/probe.blood` |
+| [Kotlin Multiplatform library](https://central.sonatype.com/artifact/com.timiaregbesola.blood/com.timiaregbesola.blood.gradle.plugin/0.2.0) | `id("com.timiaregbesola.blood") version "0.2.0"` | `src/commonMain/blood/probe.blood` |
 
 If only a library applies Blood, [set the ARM64 ABI filter](docs/installation.md#2-choose-one-plugin-per-module) in the consuming Android app.
 
