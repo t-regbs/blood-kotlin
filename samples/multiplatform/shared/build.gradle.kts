@@ -18,6 +18,9 @@ kotlin {
     jvm()
     macosArm64()
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
+        it.binaries.configureEach {
+            freeCompilerArgs += "-Xoverride-konan-properties=minVersion.ios=17.4"
+        }
         it.binaries.framework {
             baseName = "BloodSample"
             binaryOption("bundleId", "example.shared.BloodSample")

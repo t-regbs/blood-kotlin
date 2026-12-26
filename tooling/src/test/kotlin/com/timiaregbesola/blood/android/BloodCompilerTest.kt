@@ -20,6 +20,7 @@ class BloodCompilerTest {
     private val downloads = AtomicInteger()
     private val checkout get() = home.resolve("project/.tools/blood/bin/blood")
     private val managed get() = home.resolve("gradle/blood/$BLOOD_VERSION/bin/blood")
+    private val incompatibleVersion = "$BLOOD_VERSION-dev"
 
     private fun compiler(file: File, version: String = BLOOD_VERSION) = file.apply {
         parentFile.mkdirs()
@@ -35,7 +36,7 @@ class BloodCompilerTest {
 
     @Test
     fun `a pinned installation works without PATH when the default version differs`() {
-        compiler(home.resolve(".blood/bin/blood"), "0.0.20")
+        compiler(home.resolve(".blood/bin/blood"), incompatibleVersion)
         val pinned = compiler(home.resolve(".blood/toolchains/v$BLOOD_VERSION/blood"))
         assertEquals(pinned, selectCompiler(null, checkout, managed, home, "", null))
         assertFalse(managed.exists())
@@ -43,12 +44,12 @@ class BloodCompilerTest {
 
     @Test
     fun `compiler discovery skips incompatible versions and checks BLOOD_HOME and PATH`() {
-        compiler(checkout, "0.0.18")
-        val old = compiler(home.resolve("old/blood"), "0.0.190")
+        compiler(checkout, incompatibleVersion)
+        val other = compiler(home.resolve("other/blood"), "${BLOOD_VERSION}0")
         val correct = compiler(home.resolve("my tools/bin/blood"))
         val custom = compiler(home.resolve("custom/bin/blood"))
-        assertEquals(custom, selectCompiler(null, checkout, managed, home, old.parent, home.resolve("custom").path))
-        val path = listOf(old.parent, correct.parent).joinToString(File.pathSeparator)
+        assertEquals(custom, selectCompiler(null, checkout, managed, home, other.parent, home.resolve("custom").path))
+        val path = listOf(other.parent, correct.parent).joinToString(File.pathSeparator)
         assertEquals(correct, selectCompiler(null, checkout, managed, home, path, null))
     }
 
@@ -57,7 +58,7 @@ class BloodCompilerTest {
         compiler(checkout)
         val explicit = compiler(home.resolve("explicit/blood"))
         assertEquals(explicit, selectCompiler(explicit.path, checkout, managed, home, "", null))
-        compiler(explicit, "0.0.18")
+        compiler(explicit, incompatibleVersion)
         for (path in listOf(explicit.path, home.resolve("missing").path)) {
             val failure = assertThrows(GradleException::class.java) {
                 selectCompiler(path, checkout, managed, home, "", null)
@@ -74,7 +75,7 @@ class BloodCompilerTest {
         managed.parentFile.resolve("std-store").mkdir()
         managed.parentFile.resolve("std-store/sysroot.k2").writeText("test")
         assertEquals(managed, selectCompiler(null, checkout, managed, home, shell.parent, null))
-        compiler(managed, "0.0.18")
+        compiler(managed, incompatibleVersion)
         assertEquals(shell, selectCompiler(null, checkout, managed, home, shell.parent, null))
     }
 
@@ -91,8 +92,8 @@ class BloodCompilerTest {
 
     @Test
     fun `a mismatched compiler never enters the cache`() {
-        val error = assertThrows(GradleException::class.java) { install(version = "0.0.18") }
-        assertTrue(error.message.orEmpty().contains("0.0.18"))
+        val error = assertThrows(GradleException::class.java) { install(version = incompatibleVersion) }
+        assertTrue(error.message.orEmpty().contains(incompatibleVersion))
         assertFalse(home.resolve("bin").exists())
         install()
         assertTrue(home.resolve("bin/blood").canExecute())

@@ -40,8 +40,10 @@ The shared plugin uses the targets your module already declares. If the project 
 | --- | --- |
 | Android | `minSdk` 28 or later and `arm64-v8a` |
 | Desktop JVM or `macosArm64()` | Apple Silicon and macOS 15 or later |
-| `iosArm64()` or `iosSimulatorArm64()` | iOS 17 or later |
+| `iosArm64()` or `iosSimulatorArm64()` | iOS 17.4 or later for the source build. The published 0.1.0 plugins support iOS 17.0 or later. |
 | `wasmJs` | Node.js or a browser with Kotlin/Wasm support. Use Kotlin 2.4.20 or later for mutable buffers. |
+
+For iOS, set the app deployment target and the [Kotlin/Native binary minimum](https://kotlinlang.org/docs/native-target-support.html#supporting-lower-apple-target-versions) to the required version or higher. The Blood plugin leaves those project settings to you.
 
 For Android, these combinations have been tested.
 
@@ -126,7 +128,7 @@ Use `mutableBuffers.add("*")` only if every matching pointer and length pair rep
 
 Run `./gradlew :app:prepareBloodCompiler --info` with your module path to see which compiler Gradle selected.
 
-- **Blood.** Gradle checks the project, its shared cache, `PATH`, `BLOOD_HOME`, and common install directories for Blood 0.0.19. If needed, it verifies the release checksum and installs Blood in `$GRADLE_USER_HOME/blood/0.0.19`. Set `blood.executable` in `gradle.properties` to require a specific absolute path. An invalid override fails the build.
+- **Blood.** Each plugin release pins an exact compiler version. Gradle checks the project, its shared cache, `PATH`, `BLOOD_HOME`, and common install directories for that version. If needed, it verifies the release checksum and installs Blood in `$GRADLE_USER_HOME/blood/<version>`. Set `blood.executable` in `gradle.properties` to use an absolute path. An override must report the pinned version.
 - **Android NDK.** Gradle respects `ndkVersion`, `ndkPath`, and local `ndk.dir` settings. The dedicated KMP Android plugin defaults to `29.0.14206865`. To let Gradle install a missing NDK, install Android SDK Command-line Tools and accept the SDK licenses. To disable installation, set `android.builder.sdkDownload=false`.
 - **Wasm.** The plugin checks `BLOOD_WASM_LD`, `PATH`, Homebrew, installed NDKs, and Kotlin/Native for a linker. It uses Clang from the same directory when available. If needed, it downloads and verifies the [WASI SDK 27 linker](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-27).
 

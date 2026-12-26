@@ -84,10 +84,11 @@ class BloodMultiplatformPlugin : Plugin<Project> {
         }
 
         fun configureNative(target: KotlinNativeTarget) {
+            // Explicit triples make a higher minimum iOS version fail CI during compiler upgrades.
             val triple = when (target.konanTarget.name) {
                 "macos_arm64" -> null
-                "ios_arm64" -> "arm64-apple-ios17.0"
-                "ios_simulator_arm64" -> "arm64-apple-ios17.0-simulator"
+                "ios_arm64" -> "arm64-apple-ios17.4"
+                "ios_simulator_arm64" -> "arm64-apple-ios17.4-simulator"
                 else -> unsupported(target.name)
             }
             val archive = if (triple == null) {
