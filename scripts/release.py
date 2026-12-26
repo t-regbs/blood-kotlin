@@ -94,12 +94,15 @@ def is_release_pr(pr, repo, version):
 
 
 def check_pr(pr, repo):
+    """Return True only for a validated, version-only release proposal."""
     before = pr["base"]["sha"]
     current = version_at("HEAD")
-    if version_at(before) != current:
-        if not is_release_pr(pr, repo, current):
-            raise ValueError("Use the Release Gradle plugins workflow to propose plugin version changes")
-        validate_release(before, current)
+    if version_at(before) == current:
+        return False
+    if not is_release_pr(pr, repo, current):
+        raise ValueError("Use the Release Gradle plugins workflow to propose plugin version changes")
+    validate_release(before, current)
+    return True
 
 
 def validate_release(before, current):
