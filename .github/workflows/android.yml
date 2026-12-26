@@ -13,8 +13,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: Test Blood release selection and checksum updates
+        with:
+          fetch-depth: 2
+      - name: Test compiler updates and plugin release automation
         run: python3 -B -m unittest discover -s scripts
+      - name: Check plugin version changes before merging
+        if: github.event_name == 'pull_request'
+        run: python3 -B scripts/release.py check
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -40,3 +45,11 @@ jobs:
         with:
           name: blood-kotlin
           path: ${{ runner.temp }}/blood-plugin
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/release.yml

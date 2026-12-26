@@ -88,6 +88,10 @@ Both plugins in this checkout share the [compiler version and macOS ARM64 checks
 
 Review the release notes, select **Approve workflows to run** if GitHub prompts you, and check the Android and multiplatform results before merging. The update leaves published plugins unchanged. To try the same update locally, run `python3 scripts/update_blood.py` with the GitHub CLI signed in, then run the tests above.
 
+## Release the Gradle plugins
+
+After changes to the plugins pass CI on `main`, GitHub Actions proposes a separate release PR with the plugin version, installation examples and [changelog](CHANGELOG.md). Merging that PR authorizes publication to Maven Central after the merged commit passes CI. See the [release guide](docs/releasing.md) for setup and recovery.
+
 ## License
 
 Blood for Kotlin is licensed under the [Apache License 2.0](LICENSE).

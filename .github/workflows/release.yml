@@ -1,0 +1,131 @@
+name: Release Gradle plugins
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Propose a release PR without publishing
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions: {}
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.repository == 't-regbs/blood-kotlin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency: blood-kotlin-release-plan
+    outputs:
+      version: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: plan
+        name: Check the merged PR or prepare a proposal
+        env:
+          BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/release.py plan
+      - name: Open a release PR
+        if: steps.plan.outputs.propose
+        env:
+          VERSION: ${{ steps.plan.outputs.propose }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .head.repo.full_name == "t-regbs/blood-kotlin"
+            and (.head.ref | startswith("automation/release-"))) | .html_url')
+          if [[ -n "$existing" ]]; then
+            echo "Review the existing proposal at $existing"
+            exit 0
+          fi
+
+          branch="automation/release-$VERSION"
+          title="Release blood-kotlin $VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "$title" -- gradle/libs.versions.toml README.md docs/installation.md \
+            samples/multiplatform/README.md CHANGELOG.md
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [[ -n "$remote" ]]; then
+            git fetch origin "refs/heads/$branch"
+            git diff --exit-code HEAD FETCH_HEAD
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --base main --head "$branch" --title "$title" --body \
+            "**Merging authorizes permanent publication of $VERSION to Maven Central once CI passes on main.**
+
+          Review the changelog and version, check the [release setup](https://github.com/t-regbs/blood-kotlin/blob/main/docs/releasing.md), and approve the CI run if prompted.
+
+          $(python3 -B scripts/release.py notes "$VERSION")"
+
+  central:
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: maven-central
+    concurrency: blood-kotlin-central
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Sign the implementation and both plugin markers
+        if: vars.CENTRAL_DEPLOYMENT_ID == ''
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          ./gradlew -p tooling centralBundle -PcentralRelease=true -PbloodVersion="$VERSION" \
+            --no-daemon --no-configuration-cache
+      - name: Publish to Maven Central and verify the three coordinates
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          CENTRAL_DEPLOYMENT_ID: ${{ vars.CENTRAL_DEPLOYMENT_ID }}
+        run: python3 scripts/publish_central.py "$VERSION" "tooling/build/distributions/blood-android-$VERSION-central.zip"
+
+  github-release:
+    needs: [plan, central]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tag the published commit and publish the reviewed notes
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          ref="refs/tags/$tag"
+          existing=$(git ls-remote --tags origin "$ref" | cut -f1)
+          if [[ -z "$existing" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f ref="$ref" -f sha="$GITHUB_SHA"
+          elif [[ "$existing" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag points at a different commit"
+            exit 1
+          elif [[ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" == false ]]; then
+            echo "$tag is already published."
+            exit 0
+          fi
+          python3 -B scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --verify-tag --title "blood-kotlin $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

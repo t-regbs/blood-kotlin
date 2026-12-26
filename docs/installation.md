@@ -40,7 +40,7 @@ The shared plugin uses the targets your module already declares. If the project 
 | --- | --- |
 | Android | `minSdk` 28 or later and `arm64-v8a` |
 | Desktop JVM or `macosArm64()` | Apple Silicon and macOS 15 or later |
-| `iosArm64()` or `iosSimulatorArm64()` | iOS 17.4 or later for the source build. The published 0.1.0 plugins support iOS 17.0 or later. |
+| `iosArm64()` or `iosSimulatorArm64()` | iOS 17.4 or later. Plugin 0.1.0 with Blood 0.0.19 also supports iOS 17.0 through 17.3. |
 | `wasmJs` | Node.js or a browser with Kotlin/Wasm support. Use Kotlin 2.4.20 or later for mutable buffers. |
 
 For iOS, set the app deployment target and the [Kotlin/Native binary minimum](https://kotlinlang.org/docs/native-target-support.html#supporting-lower-apple-target-versions) to the required version or higher. The Blood plugin leaves those project settings to you.
