@@ -40,7 +40,7 @@ The shared plugin uses the targets your module already declares. If the project 
 | --- | --- |
 | Android | `minSdk` 28 or later and `arm64-v8a` |
 | Desktop JVM or `macosArm64()` | Apple Silicon and macOS 15 or later |
-| `iosArm64()` or `iosSimulatorArm64()` | iOS 17 or later |
+| `iosArm64()` or `iosSimulatorArm64()` | iOS 17.4 or later for the source build. The published 0.1.0 plugins support iOS 17.0 or later. |
 | `wasmJs` | Node.js or a browser with Kotlin/Wasm support. Use Kotlin 2.4.20 or later for mutable buffers. |
 
 For Android, these combinations have been tested.
