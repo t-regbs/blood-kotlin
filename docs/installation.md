@@ -31,7 +31,7 @@ Apply the plugin in the `build.gradle.kts` of the module that contains the Blood
 For example, add this line to the `plugins` block for shared Kotlin code.
 
 ```kotlin
-id("com.timiaregbesola.blood") version "0.1.0"
+id("com.timiaregbesola.blood") version "0.2.0"
 ```
 
 The shared plugin uses the targets your module already declares. If the project also supports other targets, put Blood in a separate module with compatible targets.
