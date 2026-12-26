@@ -56,7 +56,16 @@ if (providers.gradleProperty("centralRelease").orNull == "true") {
     }
     pluginManager.apply("signing")
     extensions.configure<SigningExtension> {
-        useGpgCmd()
+        val key = providers.environmentVariable("SIGNING_KEY").orNull
+        val password = providers.environmentVariable("SIGNING_PASSWORD").orNull
+        if (key == null && password == null) {
+            useGpgCmd()
+        } else {
+            require(!key.isNullOrBlank() && !password.isNullOrBlank()) {
+                "Set both SIGNING_KEY and SIGNING_PASSWORD for in-memory signing."
+            }
+            useInMemoryPgpKeys(key, password)
+        }
         sign(publishing.publications)
     }
 
@@ -68,7 +77,7 @@ if (providers.gradleProperty("centralRelease").orNull == "true") {
     }
     tasks.register<Zip>("centralBundle") {
         group = "publishing"
-        description = "Assemble a signed local ZIP for manual Central Portal upload."
+        description = "Assemble a signed ZIP for the Central Portal."
         dependsOn("publishAllPublicationsToCentralStagingRepository")
         from(repository) {
             include("$groupPath/*/$release/*")
