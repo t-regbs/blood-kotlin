@@ -26,8 +26,8 @@ import java.util.HexFormat
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-internal const val BLOOD_VERSION = "0.0.23"
-private const val SHA256 = "f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355"
+internal const val BLOOD_VERSION = "0.0.25"
+private const val SHA256 = "d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566"
 private const val VERSION_TIMEOUT_SECONDS = 5L
 private const val INSTALL_LOCK_RETRY_MILLIS = 100L
 private const val ARCHIVE = "blood-$BLOOD_VERSION-macos-arm64.tar.gz"
