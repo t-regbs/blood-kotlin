@@ -1,6 +1,18 @@
 name: Release Gradle plugins
 on:
   workflow_call:
+    inputs:
+      retry_release:
+        type: string
+    secrets:
+      SIGNING_KEY:
+        required: true
+      SIGNING_PASSWORD:
+        required: true
+      CENTRAL_USERNAME:
+        required: true
+      CENTRAL_PASSWORD:
+        required: true
   workflow_dispatch:
     inputs:
       bump:
@@ -22,6 +34,7 @@ jobs:
     concurrency: blood-kotlin-release-plan
     outputs:
       version: ${{ steps.plan.outputs.publish }}
+      commit: ${{ steps.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,6 +43,7 @@ jobs:
         name: Check the merged PR or prepare a proposal
         env:
           BUMP: ${{ inputs.bump }}
+          RETRY_RELEASE: ${{ inputs.retry_release }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/release.py plan
       - name: Open a release PR
@@ -68,7 +82,9 @@ jobs:
 
   central:
     needs: plan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.version != ''
+    if: >-
+      github.ref == 'refs/heads/main' && needs.plan.outputs.version != '' && needs.plan.outputs.commit != '' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.retry_release != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     environment: maven-central
@@ -80,6 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -91,6 +108,8 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
+          : "${SIGNING_KEY:?Missing SIGNING_KEY in maven-central}"
+          : "${SIGNING_PASSWORD:?Missing SIGNING_PASSWORD in maven-central}"
           ./gradlew -p tooling centralBundle -PcentralRelease=true -PbloodVersion="$VERSION" \
             --no-daemon --no-configuration-cache
       - name: Publish to Maven Central and verify the three coordinates
@@ -109,18 +128,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - name: Tag the published commit and publish the reviewed notes
         env:
           VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$VERSION"
           ref="refs/tags/$tag"
           existing=$(git ls-remote --tags origin "$ref" | cut -f1)
           if [[ -z "$existing" ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f ref="$ref" -f sha="$GITHUB_SHA"
-          elif [[ "$existing" != "$GITHUB_SHA" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f ref="$ref" -f sha="$RELEASE_COMMIT"
+          elif [[ "$existing" != "$RELEASE_COMMIT" ]]; then
             echo "::error::Tag $tag points at a different commit"
             exit 1
           elif [[ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" == false ]]; then

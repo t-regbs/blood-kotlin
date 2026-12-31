@@ -128,9 +128,27 @@ def merged_prs(repo, sha):
     return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/commits/{sha}/pulls"]))
 
 
-def plan(event, repo, sha, bump):
+def checkout_pending_release(sha):
+    # Resolve the candidate from main before using any caller-supplied revision.
+    latest = git("log", "-1", "--first-parent", "--format=%H", "HEAD", "--", CATALOG)
+    if not latest or sha != latest:
+        raise ValueError("Expected the full SHA of the latest release merge on main")
+    current = version_at(latest)
+    if version_at(f"{latest}^") == current:
+        raise ValueError("The latest catalog change did not change the plugin version")
+    if git("tag", "--list", f"v{current}"):
+        raise ValueError("Tag already exists. Check the prior release before retrying.")
+    git("checkout", "--detach", latest)
+
+
+def plan(event, repo, sha, bump, retry_release=""):
+    if retry_release:
+        checkout_pending_release(retry_release)
+        sha = retry_release
+        before = git("rev-parse", "HEAD^")
+    else:
+        before = event.get("before")
     current = version_at("HEAD")
-    before = event.get("before")
     if before and version_at(before) != current:
         prs = merged_prs(repo, sha)
         if not any(pr["merged_at"] and pr["merge_commit_sha"] == sha and is_release_pr(pr, repo, current)
@@ -153,15 +171,19 @@ def plan(event, repo, sha, bump):
 if __name__ == "__main__":
     if sys.argv[1] == "notes":
         print(release_notes(sys.argv[2]))
+    elif sys.argv[1] == "checkout":
+        checkout_pending_release(os.environ["RETRY_RELEASE"])
     elif sys.argv[1] == "check":
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         check_pr(event["pull_request"], os.environ["GITHUB_REPOSITORY"])
     elif sys.argv[1] == "plan":
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         action, version = plan(event, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"],
-                               os.getenv("BUMP") or "auto")
+                               os.getenv("BUMP") or "auto", os.getenv("RETRY_RELEASE"))
         if version:
             with open(os.environ["GITHUB_OUTPUT"], "a") as output:
                 print(f"{action}={version}", file=output)
+                if action == "publish":
+                    print(f"commit={git('rev-parse', 'HEAD')}", file=output)
         else:
             print("No new release to propose.")

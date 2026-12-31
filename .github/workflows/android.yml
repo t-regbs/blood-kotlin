@@ -3,12 +3,19 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      retry_release:
+        description: Full merge SHA of an approved, unpublished release to rebuild and publish from main
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   linux:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -20,7 +27,13 @@ jobs:
           persist-credentials: false
       - name: Test CI, compiler updates and plugin release automation
         run: python3 -B -m unittest discover -s scripts
+      - name: Check out the pending release for a full rebuild
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RETRY_RELEASE: ${{ inputs.retry_release }}
+        run: python3 -B scripts/release.py checkout
       - name: Check plugin version changes and select native tests
+        if: github.event_name != 'workflow_dispatch'
         id: checks
         run: python3 -B scripts/ci.py >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
@@ -44,12 +57,13 @@ jobs:
 
   native:
     needs: linux
-    if: needs.linux.outputs.native == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.linux.outputs.native == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.retry_release }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -79,7 +93,8 @@ jobs:
   release:
     needs: [linux, native]
     if: >-
-      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
       needs.linux.result == 'success' &&
       (needs.native.result == 'success' ||
        (needs.linux.outputs.native == 'false' && needs.native.result == 'skipped'))
@@ -87,3 +102,11 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/release.yml
+    with:
+      retry_release: ${{ inputs.retry_release || '' }}
+    # GitHub requires explicit forwarding even for secrets defined only in maven-central.
+    secrets:
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+      CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}

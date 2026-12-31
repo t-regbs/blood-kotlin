@@ -131,3 +131,33 @@ class ReleaseTest(unittest.TestCase):
 
     def test_manual_dispatch_only_proposes_a_version(self):
         self.assertEqual(plan({}, REPO, self.initial, "major"), ("propose", "1.0.0"))
+
+    def test_recovery_publishes_the_reviewed_merge_instead_of_the_workflow_fix(self):
+        pr = self.proposal()
+        merge = pr["merge_commit_sha"]
+        Path("workflow.yml").write_text("Fixed secret forwarding")
+        tip = self.commit("Fix the release workflow")
+        self.assertEqual(plan({"before": merge}, REPO, tip, "auto"), ("skip", None))
+        with patch.object(release, "merged_prs", return_value=[pr]) as lookup:
+            self.assertEqual(plan({}, REPO, tip, "auto", merge), ("publish", "0.2.0"))
+            lookup.assert_called_once_with(REPO, merge)
+        self.assertEqual(git("rev-parse", "HEAD"), merge)
+        git("tag", "v0.2.0")
+        git("checkout", "-q", "main")
+        with self.assertRaisesRegex(ValueError, "Tag already exists"):
+            release.checkout_pending_release(merge)
+
+    def test_recovery_rejects_unrelated_refs_and_rechecks_release_authorization(self):
+        pr = self.proposal()
+        merge = pr["merge_commit_sha"]
+        for ref in ("HEAD", merge[:7], self.initial, pr["base"]["sha"]):
+            with self.subTest(ref=ref), self.assertRaisesRegex(ValueError, "full SHA"):
+                release.checkout_pending_release(ref)
+        with patch.object(release, "merged_prs", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "merged release PR"):
+                plan({}, REPO, merge, "auto", merge)
+        with Path(CATALOG).open("a") as catalog:
+            catalog.write('other = "1.2.3"\n')
+        unchanged_version = self.commit("Change a dependency")
+        with self.assertRaisesRegex(ValueError, "did not change the plugin version"):
+            release.checkout_pending_release(unchanged_version)
