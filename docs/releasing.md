@@ -49,6 +49,8 @@ gh secret list --repo t-regbs/blood-kotlin --env maven-central
 
 Confirm that the list contains all four names. The list verifies presence only. Rotate expiring token pairs together and update both signing secrets when rotating the key.
 
+Keep all four values in `maven-central`. [GitHub requires the caller to pass environment secrets](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow) to a reusable workflow. If a value is empty, check the named mappings in `android.yml` and the required secrets under `workflow_call` in `release.yml` before rotating credentials.
+
 ## Review and publish
 
 1. After [Build and test](../.github/workflows/android.yml) passes on `main`, the [release workflow](../.github/workflows/release.yml) compares the plugin with its last release tag. A new compiler proposes a minor bump. Other changes in `tooling/src/main`, `tooling/build.gradle.kts` or `gradle/libs.versions.toml` propose a patch. Documentation-only changes alone do not need a release.
@@ -60,6 +62,6 @@ Only one release PR should be open. If the proposal is stale or you want a diffe
 
 ## Recover an interrupted release
 
-- **Before upload**, correct the configuration and re-run failed jobs on the original merge run.
+- **Before upload**, correct the configuration and re-run failed jobs on the original merge run. If the workflow itself needed a fix, a rerun would still use the old workflow. After merging the fix, confirm that upload was skipped and no deployment exists. Run **Build and test → Run workflow** on `main` and enter the full merge SHA of the bot's release PR. This rebuilds and publishes that commit after Linux, macOS and release validation pass. The commit must be the latest change to the version catalog on the first-parent history of `main` and its version must be untagged.
 - **After an upload attempt**, check the Central Portal first. If the deployment exists, set a temporary **environment variable** named `CENTRAL_DEPLOYMENT_ID` in `maven-central` to the UUID from the portal or workflow summary. Re-run failed jobs on the same commit. The job checks that deployment without uploading again. Remove the variable after the run. If Central rejected the upload, inspect its validation errors and fix the cause before trying another upload.
 - **After Central publishes**, if only the GitHub release failed, re-run the failed GitHub release job. Never move an existing tag or try to overwrite a published version. New proposals wait for the current release tag.
