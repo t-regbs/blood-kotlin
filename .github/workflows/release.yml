@@ -112,12 +112,21 @@ jobs:
           : "${SIGNING_PASSWORD:?Missing SIGNING_PASSWORD in maven-central}"
           ./gradlew -p tooling centralBundle -PcentralRelease=true -PbloodVersion="$VERSION" \
             --no-daemon --no-configuration-cache
+      # Recovery must use the corrected publisher without changing the signed release tree.
+      - name: Load the publisher from the workflow commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: .publisher
+          sparse-checkout: scripts/publish_central.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Publish to Maven Central and verify the three coordinates
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
           CENTRAL_DEPLOYMENT_ID: ${{ vars.CENTRAL_DEPLOYMENT_ID }}
-        run: python3 scripts/publish_central.py "$VERSION" "tooling/build/distributions/blood-android-$VERSION-central.zip"
+        run: python3 -I .publisher/scripts/publish_central.py "$VERSION" "tooling/build/distributions/blood-android-$VERSION-central.zip"
 
   github-release:
     needs: [plan, central]
