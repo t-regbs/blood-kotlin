@@ -39,6 +39,7 @@ def post(endpoint, token, body=b"", content_type="application/json"):
     connection = http.client.HTTPSConnection("central.sonatype.com", timeout=90)
     try:
         connection.request("POST", "/api/v1/publisher/" + endpoint, body, {
+            "User-Agent": "blood-kotlin-publisher/1.0 (+https://github.com/t-regbs/blood-kotlin)",
             "Authorization": f"Bearer {token}", "Content-Type": content_type,
         })
         response = connection.getresponse()

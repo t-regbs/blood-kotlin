@@ -65,6 +65,8 @@ class CentralTest(unittest.TestCase):
         self.assertIn(self.bundle.read_bytes(), upload[2])
         token = base64.b64encode(b"username:password").decode()
         self.assertEqual(upload[3]["Authorization"], f"Bearer {token}")
+        for request in [upload, *polls]:
+            self.assertTrue(request[3]["User-Agent"].startswith("blood-kotlin-publisher/"))
         self.assertNotIn(token, self.log.getvalue())
         self.assertEqual([args[1] for args in polls], [f"/api/v1/publisher/status?id={DEPLOYMENT}"] * 4)
         self.assertIn(DEPLOYMENT, self.summary.read_text())
@@ -81,6 +83,14 @@ class CentralTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Upload outcome unknown"):
             publish("0.2.0", self.bundle)
         self.http.request.assert_called_once()
+
+    def test_forbidden_upload_stops_without_retrying(self):
+        self.write_bundle()
+        self.response.status = 403
+        with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+            publish("0.2.0", self.bundle)
+        self.http.request.assert_called_once()
+        self.assertFalse(self.summary.exists())
 
     def test_resume_stops_after_timeout(self):
         self.env["CENTRAL_DEPLOYMENT_ID"] = DEPLOYMENT
