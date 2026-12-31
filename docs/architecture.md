@@ -19,6 +19,8 @@ For example, `probe.blood` with `@export("checked_divide")` generates `Probe.che
 
 The multiplatform plugin generates shared Kotlin declarations from the host header. Each target supplies its own implementation. The desktop JVM and macOS targets share the host archive.
 
+On Wasm JS, a trap retires the Blood instance. The bindings copy back any buffer writes made before the trap. The next call starts a fresh instance of the compiled module, so instance state resets after a trap.
+
 On Android, two modules can each export `probe.add`. The plugin derives the native filenames from the Kotlin namespace and Blood package. The loader and linker use those same names. Each generated Kotlin object still needs a distinct fully qualified name.
 
 ## Incremental builds

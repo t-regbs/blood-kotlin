@@ -65,22 +65,7 @@ internal fun wasmSource(namespace: String, className: String, exports: List<Expo
     }
     appendLine("}")
     appendLine()
-    appendLine("private fun _load$className(): ${className}Exports = js(\"\"\"{")
-    appendLine("    const bytes = Uint8Array.from(atob('${Base64.getEncoder().encodeToString(wasm)}'), c => c.charCodeAt(0));")
-    appendLine("    const api = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;")
-    appendLine("    if (api.__wasm_call_ctors) api.__wasm_call_ctors();")
-    // A native Wasm trap bypasses Kotlin catch blocks. Rethrow in JavaScript to make it catchable.
-    appendLine("    const calls = Object.create(null);")
-    if (buffers) appendLine("    calls.memory = api.memory;")
-    appendLine("    for (const name of Object.keys(api)) {")
-    appendLine("        if (typeof api[name] !== 'function') continue;")
-    appendLine("        calls[name] = (...args) => {")
-    appendLine("            try { return api[name](...args); }")
-    appendLine("            catch (e) { throw new Error(String(e)); }")
-    appendLine("        };")
-    appendLine("    }")
-    appendLine("    return calls;")
-    appendLine("}\"\"\")")
+    appendWasmLoader(className, wasm, buffers)
     appendLine()
     appendLine("public actual object $className {")
     appendLine("    private val api = _load$className()")
@@ -98,6 +83,36 @@ internal fun wasmSource(namespace: String, className: String, exports: List<Expo
         appendLine("    }")
     }
     appendLine("}")
+}
+
+private fun StringBuilder.appendWasmLoader(className: String, wasm: ByteArray, buffers: Boolean) {
+    appendLine("private fun _load$className(): ${className}Exports = js(\"\"\"{")
+    appendLine("    const bytes = Uint8Array.from(atob('${Base64.getEncoder().encodeToString(wasm)}'), c => c.charCodeAt(0));")
+    appendLine("    const compiled = new WebAssembly.Module(bytes);")
+    appendLine("    const calls = Object.create(null);")
+    appendLine("    const instantiate = () => {")
+    appendLine("        const api = new WebAssembly.Instance(compiled).exports;")
+    appendLine("        if (api.__wasm_call_ctors) api.__wasm_call_ctors();")
+    if (buffers) appendLine("        calls.memory = api.memory;")
+    appendLine("        return api;")
+    appendLine("    };")
+    appendLine("    let api = instantiate();")
+    appendLine("    for (const name of Object.keys(api)) {")
+    appendLine("        if (typeof api[name] !== 'function') continue;")
+    appendLine("        calls[name] = (...args) => {")
+    // Blood retires a trapped instance. Keep its memory for copy-back, but never free
+    // its pointer in either the retired instance or the next one.
+    appendLine("            if (api === null) {")
+    if (buffers) appendLine("                if (name === 'blood_free') return;")
+    appendLine("                api = instantiate();")
+    appendLine("            }")
+    // Rethrow in JavaScript so Kotlin can catch the original Wasm trap.
+    appendLine("            try { return api[name](...args); }")
+    appendLine("            catch (e) { api = null; throw new Error(String(e)); }")
+    appendLine("        };")
+    appendLine("    }")
+    appendLine("    return calls;")
+    appendLine("}\"\"\")")
 }
 
 private val copyBytesHelper = """
