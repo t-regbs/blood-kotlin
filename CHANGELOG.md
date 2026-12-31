@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.0
+
+- Requires Blood 0.0.28.
+- Recover Wasm calls after a Blood trap and preserve partial buffer writes (#14)
+- Update the Blood compiler to 0.0.28 (#11)
+
 ## 0.2.0
 
 - Requires Blood 0.0.23.
